@@ -51,7 +51,7 @@ export function AppearanceDialog({ onClose }: { onClose: () => void }) {
     <div className="fixed inset-0 z-[80] grid place-items-center bg-bg/70 p-4" onPointerDown={onClose}>
       <div className="max-h-[86vh] w-full max-w-xl overflow-auto border border-line bg-field p-4 shadow-sm" onPointerDown={(event) => event.stopPropagation()}>
         <div className="mb-3 flex items-center justify-between">
-          <h2 className="text-xl font-semibold">Appearance</h2>
+          <h2 className="text-xl font-semibold">Custom</h2>
           <button type="button" className="h-10 px-3 text-base text-muted" onClick={onClose}>
             Close
           </button>
@@ -69,9 +69,10 @@ export function AppearanceDialog({ onClose }: { onClose: () => void }) {
             <button
               key={preset.id}
               type="button"
-              className="h-8 border border-line px-2"
+              className="flex h-8 items-center gap-1 border border-line px-2"
               onClick={() => commit(cloneAppearance(preset.appearance), `${preset.label} applied.`)}
             >
+              <span className="size-3 shrink-0 border border-line" style={{ background: preset.appearance.colors.accent }} />
               {preset.label}
             </button>
           ))}
