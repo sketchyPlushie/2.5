@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { packModel, unpackModel, type PackedModel } from "@/lib/live/import-model";
 import { claimSeat, forgetSeat, readSeats, scaleModel, thisDeviceId } from "@/lib/live/pro";
 import { buildSample } from "@/lib/live/sample";
@@ -18,8 +18,9 @@ type Item = {
   run?: () => void;
 };
 
-type DialogId = "manual" | "shortcuts" | "stats" | "canvas" | "resize" | "search" | "env" | "external" | "seats" | "history" | null;
+type DialogId = "manual" | "shortcuts" | "stats" | "canvas" | "resize" | "search" | "env" | "external" | "seats" | "history" | "about" | "recent" | null;
 
+const PROJECT = "https://github.com/sketchyPlushie/2.5";
 let openPicker = () => {};
 let fitView = () => {};
 
@@ -305,6 +306,20 @@ export function setLevel(level: EditLevel) {
   bump();
 }
 
+function openLog() {
+  live.panels.log = true;
+  live.hidePalettes = false;
+  live.bottomTab = "log";
+  live.dock = "log";
+  live.status = "Log.";
+  bump();
+}
+
+function recentItems(): Item[] {
+  const recent = readRecent();
+  return recent.length ? recent.map((item) => ({ label: item.name, run: () => void openRecent(item) })) : [{ label: "None", disabled: true }];
+}
+
 function cycleWorkspace(dir: number) {
   const order = ["modeling", "animation", "form"] as const;
   const index = order.indexOf(live.workspace);
@@ -317,14 +332,20 @@ export function MenuBar({
   onDialog: (dialog: "help" | "physics" | "atlas") => void;
 }) {
   const [open, setOpen] = useState<string | null>(null);
+  const [box, setBox] = useState<{ left: number; top: number } | null>(null);
   const [dialog, setDialog] = useState<DialogId>(null);
   const [theme, setTheme] = useState<"light" | "dark">("light");
+  const buttons = useRef<Record<string, HTMLButtonElement | null>>({});
   const rev = useStudio((s) => s.rev);
   useEffect(() => {
     setTheme(document.documentElement.dataset.theme === "dark" ? "dark" : "light");
   }, []);
   useEffect(() => {
-    const close = () => setOpen(null);
+    const close = (event: PointerEvent) => {
+      const target = event.target as HTMLElement | null;
+      if (target?.closest("[data-menu]")) return;
+      setOpen(null);
+    };
     window.addEventListener("pointerdown", close);
     return () => window.removeEventListener("pointerdown", close);
   }, []);
@@ -392,7 +413,6 @@ export function MenuBar({
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  const recent = readRecent();
   const current = model();
   const menus: { id: string; label: string; items: Item[] }[] = [
     {
@@ -401,8 +421,8 @@ export function MenuBar({
       items: [
         { label: "New", run: closeDocument },
         { label: "Open…", shortcut: "Ctrl+O", run: openPicker },
-        { label: "Open Recent File", run: () => void openRecent() },
-        { label: "Recent Files", children: recent.length ? recent.map((item) => ({ label: item.name, run: () => void openRecent(item) })) : [{ label: "None", disabled: true }] },
+        { label: "Open Recent File", children: recentItems() },
+        { label: "Recent Files", children: recentItems() },
         { sep: true, label: "" },
         { label: "Close", shortcut: "Ctrl+W", run: closeDocument },
         { label: "Close all", run: closeDocument },
@@ -620,18 +640,9 @@ export function MenuBar({
         {
           label: "Workspace",
           children: [
-            check("Modeling", live.workspace === "modeling", () => {
-              live.workspace = "modeling";
-              bump();
-            }),
-            check("Animation", live.workspace === "animation", () => {
-              live.workspace = "animation";
-              bump();
-            }),
-            check("Form Animation", live.workspace === "form", () => {
-              live.workspace = "form";
-              bump();
-            }),
+            check("Modeling", live.workspace === "modeling", () => setWorkspace("modeling")),
+            check("Animation", live.workspace === "animation", () => setWorkspace("animation")),
+            check("Form Animation", live.workspace === "form", () => setWorkspace("form")),
           ],
         },
         check("Hide Palette", live.hidePalettes, () => {
@@ -673,7 +684,9 @@ export function MenuBar({
       label: "Help",
       items: [
         { label: "User Manual", run: () => onDialog("help") },
-        { label: "Project Page", run: () => window.open("https://github.com/sketchyPlushie/2.5", "_blank", "noopener") },
+        { label: "Go to Live2D Web Page", run: () => setDialog("about") },
+        { label: "Product Page", run: () => window.open(PROJECT, "_blank", "noopener") },
+        { label: "Download Page", run: () => window.open(PROJECT, "_blank", "noopener") },
         {
           label: "Sample Model",
           run: () => {
@@ -683,42 +696,70 @@ export function MenuBar({
             bump();
           },
         },
-        { label: "Register Seats…", run: () => setDialog("seats") },
+        { label: "Creators Forum", run: () => window.open(`${PROJECT}/issues`, "_blank", "noopener") },
+        { label: "Live2D Help", run: () => onDialog("help") },
+        { label: "Tutorial Video", run: () => onDialog("help") },
         {
-          label: "Open Log",
+          label: "Home",
           run: () => {
-            live.panels.log = true;
-            live.hidePalettes = false;
-            live.status = "Log palette.";
+            setWorkspace("modeling");
+            fitView();
+          },
+        },
+        { sep: true, label: "" },
+        { label: "Register License…", run: () => setDialog("seats") },
+        {
+          label: "Deactivate License…",
+          run: () => {
+            forgetSeat(thisDeviceId());
+            live.status = "Removed this browser from the seat list.";
+            pushLog(`[INFO] ${live.status}`);
             bump();
           },
         },
-        { label: "Update History", run: () => setDialog("history") },
+        { label: "Online License Activation…", run: () => setDialog("seats") },
+        { label: "Open Purchase Page", run: () => setDialog("about") },
         { sep: true, label: "" },
-        { label: "Physics settings…", run: () => onDialog("physics") },
+        {
+          label: "Display Operation",
+          run: () => {
+            pushLog(`[INFO] ${live.workspace} · ${live.tool} · ${live.status}`);
+            openLog();
+          },
+        },
+        { label: "Open Log File", run: openLog },
+        { label: "Open Auto Backup Folder", run: () => setDialog("recent") },
+        { label: "Update History", run: () => setDialog("history") },
       ],
     },
   ];
 
   return (
-    <header className="flex h-12 shrink-0 items-center gap-1 overflow-x-auto border-b border-line bg-chrome px-1" data-rev={rev}>
-      {menus.map((menu) => (
-        <div key={menu.id} className="relative shrink-0" onPointerDown={(event) => event.stopPropagation()}>
+    <header className="relative z-40 flex h-12 shrink-0 items-center gap-1 border-b border-line bg-chrome px-1" data-rev={rev} data-menu>
+      <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
+        {menus.map((menu) => (
           <button
+            key={menu.id}
             type="button"
-            className={open === menu.id ? "h-10 bg-select px-3 text-base" : "h-10 px-3 text-base hover:bg-select"}
-            onClick={() => setOpen(open === menu.id ? null : menu.id)}
+            ref={(node) => {
+              buttons.current[menu.id] = node;
+            }}
+            className={open === menu.id ? "h-10 shrink-0 bg-select px-3 text-base" : "h-10 shrink-0 px-3 text-base hover:bg-select"}
+            onPointerEnter={() => {
+              if (open) place(menu.id);
+            }}
+            onClick={() => (open === menu.id ? setOpen(null) : place(menu.id))}
           >
             {menu.label}
           </button>
-          {open === menu.id ? (
-            <div className="absolute top-full left-0 z-30">
-              <MenuList items={menu.items} onClose={() => setOpen(null)} />
-            </div>
-          ) : null}
+        ))}
+      </div>
+      {open && box ? (
+        <div data-menu className="fixed z-50 max-h-[70vh] overflow-visible" style={{ left: box.left, top: box.top }}>
+          <MenuList items={menus.find((menu) => menu.id === open)?.items ?? []} onClose={() => setOpen(null)} />
         </div>
-      ))}
-      <span className="ml-auto flex shrink-0 items-center gap-1 pr-1">
+      ) : null}
+      <span className="flex shrink-0 items-center gap-1 pr-1">
         <button type="button" className={theme === "light" ? "h-8 bg-select px-2 text-sm" : "h-8 px-2 text-sm text-muted hover:bg-select"} onClick={() => chooseTheme("light", setTheme)}>
           Light
         </button>
@@ -734,21 +775,37 @@ export function MenuBar({
       {dialog === "env" ? <EnvDialog theme={theme} setTheme={setTheme} onClose={() => setDialog(null)} /> : null}
       {dialog === "external" ? <NoteDialog title="External application integration" body="This browser build does not launch Photoshop or another desktop application. Import a PSD or image stack from File → Open, or drop the files on the canvas." onClose={() => setDialog(null)} /> : null}
       {dialog === "seats" ? <SeatsDialog onClose={() => setDialog(null)} /> : null}
+      {dialog === "about" ? (
+        <NoteDialog
+          title="Forma Editor"
+          body="This is Forma, a browser editor for flat mesh animation. It is not Live2D Cubism and it has no store page. The project lives on GitHub."
+          onClose={() => setDialog(null)}
+        />
+      ) : null}
+      {dialog === "recent" ? <RecentDialog onClose={() => setDialog(null)} /> : null}
       {dialog === "history" ? (
         <NoteDialog
           title="Update history"
-          body="Menus match the editor layout: File, Edit, Show, Window, and Help. Undo covers delete, paste, rename, and resize. The log records this page’s WebGL startup, not another program’s shader dump. Two seats are names stored in this browser."
+          body="File, Edit, Show, Window, and Help open on click. Checks stay open so you can see them change. The log is this page’s own WebGL startup, shown from the Log tab or Help → Open Log File. Two seats are names stored in this browser."
           onClose={() => setDialog(null)}
         />
       ) : null}
     </header>
   );
+
+  function place(id: string) {
+    const node = buttons.current[id];
+    if (!node) return;
+    const rect = node.getBoundingClientRect();
+    setBox({ left: Math.max(4, rect.left), top: rect.bottom });
+    setOpen(id);
+  }
 }
 
 function MenuList({ items, onClose }: { items: Item[]; onClose: () => void }) {
-  const [sub, setSub] = useState<number | null>(null);
+  const [sub, setSub] = useState<{ index: number; left: number; top: number } | null>(null);
   return (
-    <div className="min-w-72 border border-line bg-field py-1 shadow-sm">
+    <div data-menu className="max-h-[70vh] min-w-72 overflow-y-auto border border-line bg-field py-1 shadow-sm">
       {items.map((item, index) =>
         item.sep ? (
           <div key={`sep-${index}`} className="my-1 border-t border-line" />
@@ -757,18 +814,31 @@ function MenuList({ items, onClose }: { items: Item[]; onClose: () => void }) {
             {item.label}
           </p>
         ) : (
-          <div key={`${item.label}-${index}`} className="relative" onMouseEnter={() => setSub(item.children ? index : null)}>
+          <div key={`${item.label}-${index}`} className="relative">
             <button
               type="button"
               disabled={item.disabled}
               className="flex h-8 w-full items-center gap-2 px-2 text-left text-base hover:bg-accent-soft disabled:text-muted"
-              onClick={() => {
+              onPointerEnter={(event) => {
+                if (!item.children) {
+                  setSub(null);
+                  return;
+                }
+                const rect = event.currentTarget.getBoundingClientRect();
+                const width = 288;
+                const left = rect.right + width > window.innerWidth ? Math.max(4, rect.left - width) : rect.right;
+                setSub({ index, left, top: rect.top });
+              }}
+              onClick={(event) => {
                 if (item.children) {
-                  setSub(index);
+                  const rect = event.currentTarget.getBoundingClientRect();
+                  const width = 288;
+                  const left = rect.right + width > window.innerWidth ? Math.max(4, rect.left - width) : rect.right;
+                  setSub({ index, left, top: rect.top });
                   return;
                 }
                 item.run?.();
-                onClose();
+                if (item.checked === undefined) onClose();
               }}
             >
               <span className="w-4 text-center">{item.checked ? "✓" : ""}</span>
@@ -776,8 +846,8 @@ function MenuList({ items, onClose }: { items: Item[]; onClose: () => void }) {
               {item.shortcut ? <span className="shrink-0 text-muted">{item.shortcut}</span> : null}
               {item.children ? <span className="text-muted">›</span> : null}
             </button>
-            {sub === index && item.children ? (
-              <div className="absolute top-0 left-full z-40">
+            {sub?.index === index && item.children ? (
+              <div data-menu className="fixed z-50" style={{ left: sub.left, top: sub.top }}>
                 <MenuList items={item.children} onClose={onClose} />
               </div>
             ) : null}
@@ -817,7 +887,7 @@ async function exportStill() {
 
 function FieldDialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   return (
-    <div className="fixed inset-0 z-40 grid place-items-center bg-bg/70 p-4" onPointerDown={onClose}>
+    <div className="fixed inset-0 z-[80] grid place-items-center bg-bg/70 p-4" onPointerDown={onClose}>
       <div className="max-h-[80vh] w-full max-w-md overflow-auto border border-line bg-field p-4 shadow-sm" onPointerDown={(event) => event.stopPropagation()}>
         <div className="mb-3 flex items-center justify-between">
           <h2 className="text-xl font-semibold">{title}</h2>
@@ -835,6 +905,34 @@ function NoteDialog({ title, body, onClose }: { title: string; body: string; onC
   return (
     <FieldDialog title={title} onClose={onClose}>
       <p className="text-base leading-relaxed">{body}</p>
+    </FieldDialog>
+  );
+}
+
+function RecentDialog({ onClose }: { onClose: () => void }) {
+  const recent = readRecent();
+  return (
+    <FieldDialog title="Auto backup" onClose={onClose}>
+      {recent.length === 0 ? (
+        <p className="text-base">No project is stored in this browser yet. File → Save keeps one here when the file is small enough.</p>
+      ) : (
+        <ul className="space-y-1">
+          {recent.map((item) => (
+            <li key={item.name}>
+              <button
+                type="button"
+                className="h-10 w-full border border-line px-2 text-left"
+                onClick={() => {
+                  void openRecent(item);
+                  onClose();
+                }}
+              >
+                {item.name}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
     </FieldDialog>
   );
 }

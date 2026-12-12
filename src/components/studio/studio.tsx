@@ -255,8 +255,6 @@ function ToolBar({ onFit, onImport }: { onFit: () => void; onImport: () => void 
 }
 
 function LeftDock({ model, tree }: { model: Model | null; tree: TreeNode[] }) {
-  const [tab, setTab] = useState<"part" | "project">("part");
-  const [bottom, setBottom] = useState<"deformer" | "log">("deformer");
   const top = [
     live.panels.part ? { id: "part" as const, label: "Part" } : null,
     live.panels.project ? { id: "project" as const, label: "Project" } : null,
@@ -265,20 +263,34 @@ function LeftDock({ model, tree }: { model: Model | null; tree: TreeNode[] }) {
     live.panels.deformer ? { id: "deformer" as const, label: "Deformer" } : null,
     live.panels.log ? { id: "log" as const, label: "Log" } : null,
   ].filter((item) => item !== null);
-  const topTab = top.some((item) => item.id === tab) ? tab : top[0]?.id;
-  const lowTab = low.some((item) => item.id === bottom) ? bottom : low[0]?.id;
+  const topTab = top.some((item) => item.id === live.leftTab) ? live.leftTab : top[0]?.id;
+  const lowTab = low.some((item) => item.id === live.bottomTab) ? live.bottomTab : low[0]?.id;
   if (top.length === 0 && low.length === 0) return null;
   return (
     <aside className="hidden min-h-0 w-72 shrink-0 flex-col border-r border-line bg-panel lg:flex">
       {topTab ? (
         <div className="flex min-h-0 flex-[3] flex-col border-b border-line">
-          <Tabs value={topTab} onChange={setTab} options={top} />
+          <Tabs
+            value={topTab}
+            onChange={(value) => {
+              live.leftTab = value;
+              bump();
+            }}
+            options={top}
+          />
           {topTab === "part" ? <PartList model={model} tree={tree} /> : <ProjectPanel model={model} />}
         </div>
       ) : null}
       {lowTab ? (
         <div className="flex min-h-0 flex-[2] flex-col">
-          <Tabs value={lowTab} onChange={setBottom} options={low} />
+          <Tabs
+            value={lowTab}
+            onChange={(value) => {
+              live.bottomTab = value;
+              bump();
+            }}
+            options={low}
+          />
           {lowTab === "deformer" ? <DeformerList model={model} tree={tree} /> : <LogPanel />}
         </div>
       ) : null}
@@ -421,6 +433,7 @@ function MobileDock({ model, tree }: { model: Model | null; tree: TreeNode[] }) 
             ["deform", "Deformer"],
             ["params", "Parameter"],
             ["inspect", "Inspector"],
+            ["log", "Log"],
           ] as const
         ).map(([id, label]) => (
           <button
@@ -443,6 +456,7 @@ function MobileDock({ model, tree }: { model: Model | null; tree: TreeNode[] }) 
             <Inspector model={model} />
           </div>
         ) : null}
+        {tab === "log" ? <LogPanel /> : null}
       </div>
     </div>
   );
@@ -1484,7 +1498,7 @@ function setTool(tool: Tool) {
   bump();
 }
 
-function focusDock(dock: "parts" | "deform" | "params" | "inspect") {
+function focusDock(dock: "parts" | "deform" | "params" | "inspect" | "log") {
   live.dock = dock;
   bump();
 }
