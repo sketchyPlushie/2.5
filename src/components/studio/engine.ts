@@ -103,7 +103,7 @@ export function startEngine(glCanvas: HTMLCanvasElement, uiCanvas: HTMLCanvasEle
       if (!pivot || !handle) return;
       const a = screenOf(pivot, w, h);
       const b = screenOf(handle, w, h);
-      ctx.strokeStyle = "#2f6ea8";
+      ctx.strokeStyle = "#ff4d8d";
       ctx.fillStyle = "#ffffff";
       ctx.beginPath();
       ctx.moveTo(a.x, a.y);
@@ -121,7 +121,7 @@ export function startEngine(glCanvas: HTMLCanvasElement, uiCanvas: HTMLCanvasEle
     if (deformer?.kind === "warp") {
       const pts = frame.warpWorld.get(deformer.id) ?? [];
       ctx.fillStyle = "#ffffff";
-      ctx.strokeStyle = "#2f6ea8";
+      ctx.strokeStyle = "#ff4d8d";
       const stride = deformer.cols + 1;
       ctx.beginPath();
       for (let j = 0; j <= deformer.rows; j++) {
@@ -239,7 +239,16 @@ export function startEngine(glCanvas: HTMLCanvasElement, uiCanvas: HTMLCanvasEle
     const model = liveModel();
     if (model && fittedFor !== live.generation) fit(model, w, h);
 
-    if (model && live.workspace === "animation") drive(model, dt, now);
+    if (model && (live.workspace === "animation" || live.workspace === "form")) {
+      if (live.playing) {
+        live.time += dt;
+        if (live.time >= live.duration) live.time = 0;
+      }
+      sampleTimeline(model);
+      if (!live.playing) drive(model, dt, now);
+    } else if (!model && ctx) {
+      ctx.clearRect(0, 0, w, h);
+    }
     stepBlink(dt);
 
     let frame: Frame | null = null;
@@ -283,27 +292,63 @@ export function startEngine(glCanvas: HTMLCanvasElement, uiCanvas: HTMLCanvasEle
       }
       restore = null;
     }
+    if (!(live.follow && live.pointer.inside)) return;
     const has = (id: string) => model.parameters.some((p) => p.id === id);
     const set = (id: string, target: number, lambda: number) => {
       if (!has(id) || live.pinned[id]) return;
       const cur = live.values[id] ?? 0;
       live.values[id] = cur + (target - cur) * (1 - Math.exp(-lambda * dt));
     };
-    let nx = Math.sin(time * 0.55) * 0.28;
-    let ny = Math.sin(time * 0.36) * 0.16;
-    if (live.follow && live.pointer.inside) {
-      const head = model.deformers.find((item) => item.id === "head");
-      const pivot = head && head.kind === "rotation" ? head.pivot : { x: model.width / 2, y: model.height * 0.35 };
-      const screen = screenOf(pivot, glCanvas.width, glCanvas.height);
-      nx = clamp((live.pointer.sx - screen.x) / (glCanvas.width * 0.28), -1, 1);
-      ny = clamp((live.pointer.sy - screen.y) / (glCanvas.height * 0.28), -1, 1);
-    }
+    const head = model.deformers.find((item) => item.id === "head");
+    const pivot = head && head.kind === "rotation" ? head.pivot : { x: model.width / 2, y: model.height * 0.35 };
+    const screen = screenOf(pivot, glCanvas.width, glCanvas.height);
+    const nx = clamp((live.pointer.sx - screen.x) / (glCanvas.width * 0.28), -1, 1);
+    const ny = clamp((live.pointer.sy - screen.y) / (glCanvas.height * 0.28), -1, 1);
     set("angleX", nx * 30, 8);
     set("angleY", ny * 22, 8);
     set("eyeX", nx, 14);
     set("eyeY", ny, 14);
     set("bodyX", nx * 0.55, 4);
-    if (!reduced) set("breath", Math.sin(time * 1.65) * 0.5 + 0.5, 3);
+  }
+
+  function sampleTimeline(model: Model) {
+    const keys = [...live.animKeys].sort((a, b) => a.t - b.t);
+    if (keys.length === 0) return;
+    const t = live.time;
+    let prev = keys[0];
+    let next = keys[keys.length - 1];
+    if (t <= prev.t) {
+      writeTimeline(model, prev.values);
+      return;
+    }
+    if (t >= next.t) {
+      writeTimeline(model, next.values);
+      return;
+    }
+    for (let i = 0; i < keys.length - 1; i++) {
+      if (t >= keys[i].t && t <= keys[i + 1].t) {
+        prev = keys[i];
+        next = keys[i + 1];
+        break;
+      }
+    }
+    const u = (t - prev.t) / (next.t - prev.t || 1);
+    const ids = new Set([...Object.keys(prev.values), ...Object.keys(next.values)]);
+    const mixed: Record<string, number> = {};
+    for (const id of ids) {
+      const a = prev.values[id] ?? next.values[id] ?? 0;
+      const b = next.values[id] ?? a;
+      mixed[id] = a + (b - a) * u;
+    }
+    writeTimeline(model, mixed);
+  }
+
+  function writeTimeline(model: Model, values: Record<string, number>) {
+    for (const [id, value] of Object.entries(values)) {
+      if (live.pinned[id]) continue;
+      if (!model.parameters.some((param) => param.id === id)) continue;
+      live.values[id] = value;
+    }
   }
 
   function renderCopy() {

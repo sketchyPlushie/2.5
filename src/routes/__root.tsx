@@ -16,7 +16,7 @@ export const Route = createRootRoute({
         content:
           "Planar mesh editor. Art meshes, rotation and warp deformers, keyform interpolation, and pendulum physics — a drawing, not a 3D scene.",
       },
-      { name: "theme-color", content: "#e8e8e8" },
+      { name: "theme-color", content: "#2a1018" },
     ],
     links: [
       { rel: "icon", type: "image/svg+xml", href: "/favicon.svg" },

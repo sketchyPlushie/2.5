@@ -21,14 +21,19 @@ export const live = {
   physicsOn: true,
   showMesh: false,
   showChecker: false,
-  selectedId: "head" as string | null,
-  armedParamId: "angleX" as string | null,
+  selectedId: null as string | null,
+  armedParamId: null as string | null,
   pointer: { sx: 0, sy: 0, inside: false },
-  status: "Modeling. Move a parameter, or switch to Animation to preview.",
+  status: "The canvas will be displayed after the model is loaded.",
   fps: 0,
   zoomPct: 100,
   log: [] as string[],
-  dock: "params" as "parts" | "deform" | "params" | "inspect",
+  dock: "parts" as "parts" | "deform" | "params" | "inspect",
+  time: 0,
+  duration: 5,
+  playing: false,
+  showGraph: false,
+  animKeys: [] as { t: number; values: Record<string, number> }[],
 };
 
 type StudioState = {
@@ -66,7 +71,10 @@ export function mountModel(model: Model) {
   live.physicsOn = true;
   live.showMesh = false;
   live.interp = "linear";
-  live.status = "Modeling. Move a parameter, or switch to Animation to preview.";
+  live.status = "Modeling. Parts, deformers, and parameter keyforms.";
+  live.time = 0;
+  live.playing = false;
+  live.animKeys = [];
   live.log = [`Opened ${model.name}. ${model.meshes.length} art meshes, ${model.deformers.length} deformers.`];
   useStudio.setState((s) => ({ model, rev: s.rev + 1 }));
 }
