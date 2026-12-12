@@ -488,7 +488,7 @@ async function gather(model: Model) {
   bump();
 }
 
-async function recordWebm() {
+export async function recordWebm() {
   const canvas = stage.canvas;
   if (!canvas || typeof MediaRecorder === "undefined") {
     live.status = "This browser cannot record the canvas.";
@@ -522,7 +522,7 @@ async function recordWebm() {
   bump();
 }
 
-async function exportFrames(model: Model | null, kind: "png" | "gif") {
+export async function exportFrames(model: Model | null, kind: "png" | "gif") {
   const canvas = stage.canvas;
   if (!canvas || !model) return;
   const step = Math.max(live.frameStep, 1) / 24;

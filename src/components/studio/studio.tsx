@@ -33,13 +33,15 @@ import {
 import { boundsOf } from "@/lib/live/mesh-build";
 import { IDENTITY_ROT } from "@/lib/live/types";
 import type { ArtMesh, Deformer, Model, Parameter } from "@/lib/live/types";
-import { startEngine } from "./engine";
+import { startEngine, stage } from "./engine";
+import { bindMenus, closeDocument, deleteSelection, MenuBar, setLevel, setWorkspace } from "./menus";
 import { RigTools } from "./rig-tools";
 import {
   bump,
   live,
   mountModel,
   pushLog,
+  remember,
   resetPose,
   useStudio,
   type EditLevel,
@@ -73,8 +75,6 @@ const TOOL_COPY: Record<Tool, string> = {
   pan: "Drag to pan. Scroll to zoom around the pointer.",
 };
 
-type MenuItem = { label: string; run: () => void };
-
 export function Studio() {
   const model = useStudio((s) => s.model);
   const rev = useStudio((s) => s.rev);
@@ -100,13 +100,14 @@ export function Studio() {
   }, [model]);
 
   useEffect(() => {
+    bindMenus({ open: () => fileRef.current?.click(), fit: () => engine.current?.fit() });
     const onKey = (event: KeyboardEvent) => {
       const tag = (event.target as HTMLElement | null)?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
       if (event.key === "1") setLevel(1);
       else if (event.key === "2") setLevel(2);
       else if (event.key === "3") setLevel(3);
-      else if (event.key === "f" || event.key === "F") engine.current?.fit();
+      else if (event.key === "f" || event.key === "F") stage.focus();
       else if (event.key === " ") {
         event.preventDefault();
         setWorkspace(live.workspace === "animation" ? "modeling" : "animation");
@@ -142,11 +143,11 @@ export function Studio() {
 
   return (
     <div data-rev={rev} className="flex h-dvh flex-col overflow-hidden bg-bg text-fg">
-      <MenuBar model={model} onImport={() => fileRef.current?.click()} onDialog={setDialog} />
+      <MenuBar onDialog={setDialog} />
       <ToolBar onFit={() => engine.current?.fit()} onImport={() => fileRef.current?.click()} />
       <div className="flex min-h-0 min-w-0 flex-1 flex-col lg:flex-row">
-        <LeftDock model={model} tree={tree} />
-        <MidDock model={model} />
+        {live.hidePalettes ? null : <LeftDock model={model} tree={tree} />}
+        {live.hidePalettes ? null : <MidDock model={model} />}
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           <CanvasStage
             glRef={glRef}
@@ -158,9 +159,11 @@ export function Studio() {
             onRatio={(ratio) => engine.current?.setZoomRatio(ratio)}
             onActual={() => engine.current?.actual()}
           />
-          {live.workspace === "modeling" ? null : <Timeline model={model} />}
+          {live.workspace === "modeling" && !live.panels.timeline ? null : <Timeline model={model} />}
+          {live.panels.scene ? <p className="border-t border-line bg-chrome px-3 py-2 text-base text-muted">Scene uses the physics pendulums. Open Modeling → Physics settings.</p> : null}
+          {live.panels.template ? <p className="border-t border-line bg-chrome px-3 py-2 text-base text-muted">No template is loaded.</p> : null}
         </div>
-        <MobileDock model={model} tree={tree} />
+        {live.hidePalettes ? null : <MobileDock model={model} tree={tree} />}
       </div>
       <input
         ref={fileRef}
@@ -180,162 +183,6 @@ export function Studio() {
   );
 }
 
-function chooseTheme(next: "light" | "dark", setTheme: (theme: "light" | "dark") => void) {
-  document.documentElement.dataset.theme = next;
-  localStorage.setItem("forma-theme", next);
-  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", next === "dark" ? "#1c1c1c" : "#e8e8e8");
-  setTheme(next);
-}
-
-function MenuBar({
-  model,
-  onImport,
-  onDialog,
-}: {
-  model: Model | null;
-  onImport: () => void;
-  onDialog: (dialog: "help" | "physics" | "atlas") => void;
-}) {
-  const [open, setOpen] = useState<string | null>(null);
-  const [theme, setTheme] = useState<"light" | "dark">("light");
-  useEffect(() => {
-    setTheme(document.documentElement.dataset.theme === "dark" ? "dark" : "light");
-  }, []);
-  useEffect(() => {
-    const close = () => setOpen(null);
-    window.addEventListener("pointerdown", close);
-    return () => window.removeEventListener("pointerdown", close);
-  }, []);
-
-  const menus: { id: string; label: string; items: MenuItem[] }[] = [
-    {
-      id: "file",
-      label: "File",
-      items: [
-        { label: "Import layers…", run: onImport },
-        { label: "Texture Atlas Edit…", run: () => onDialog("atlas") },
-        { label: "Save project", run: () => (model ? download(model) : needModel(onImport)) },
-        { label: "Close model", run: closeModel },
-      ],
-    },
-    {
-      id: "edit",
-      label: "Edit",
-      items: [
-        { label: "Reset parameters", run: () => (model ? resetPose() : needModel(onImport)) },
-        { label: "Clear keys on armed parameter", run: () => (model ? clearArmed(model) : needModel(onImport)) },
-      ],
-    },
-    {
-      id: "show",
-      label: "Show",
-      items: [
-        { label: live.showMesh ? "Hide mesh wires" : "Show mesh wires", run: () => { live.showMesh = !live.showMesh; live.status = live.showMesh ? "Mesh wires on." : "Mesh wires off."; bump(); } },
-        { label: live.showChecker ? "Hide checker" : "Show checker", run: () => { live.showChecker = !live.showChecker; live.status = live.showChecker ? "Checker on." : "Checker off."; bump(); } },
-        { label: live.physicsOn ? "Pause physics" : "Run physics", run: () => { live.physicsOn = !live.physicsOn; live.status = live.physicsOn ? "Physics running." : "Physics paused."; bump(); } },
-      ],
-    },
-    {
-      id: "modeling",
-      label: "Modeling",
-      items: [
-        { label: "Modeling workspace", run: () => setWorkspace("modeling") },
-        { label: "Edit level 1 — object", run: () => setLevel(1) },
-        { label: "Edit level 2 — deformer", run: () => setLevel(2) },
-        { label: "Edit level 3 — vertex", run: () => setLevel(3) },
-        { label: "Add rotation deformer", run: () => (model ? addDeformer("rotate", model) : needModel(onImport)) },
-        { label: "Add warp deformer", run: () => (model ? addDeformer("warp", model) : needModel(onImport)) },
-        { label: "Physics settings…", run: () => onDialog("physics") },
-      ],
-    },
-    {
-      id: "animation",
-      label: "Animation",
-      items: [
-        { label: "Animation workspace", run: () => setWorkspace("animation") },
-        { label: live.playing ? "Stop playback" : "Play timeline", run: togglePlay },
-        ...PRESETS.map((preset) => ({ label: preset.label, run: () => applyPreset(preset) })),
-      ],
-    },
-    {
-      id: "form",
-      label: "Form Animation",
-      items: [
-        { label: "Form Animation workspace", run: () => setWorkspace("form") },
-        { label: "Linear interpolation", run: () => { live.interp = "linear"; pushLog("Linear keyform blend."); bump(); } },
-        { label: "Extended interpolation", run: () => { live.interp = "extended"; pushLog("Extended interpolation — vertices arc."); bump(); } },
-      ],
-    },
-    {
-      id: "window",
-      label: "Window",
-      items: [
-        { label: "Workspace: Modeling", run: () => setWorkspace("modeling") },
-        { label: "Workspace: Animation", run: () => setWorkspace("animation") },
-        { label: "Workspace: Form Animation", run: () => setWorkspace("form") },
-        { label: "Parts", run: () => focusDock("parts") },
-        { label: "Deformers", run: () => focusDock("deform") },
-        { label: "Parameters", run: () => focusDock("params") },
-        { label: "Inspector", run: () => focusDock("inspect") },
-      ],
-    },
-  ];
-
-  return (
-    <header className="flex h-12 shrink-0 items-center gap-1 overflow-x-auto border-b border-line bg-chrome px-1">
-      {menus.map((menu) => (
-        <div key={menu.id} className="relative shrink-0" onPointerDown={(event) => event.stopPropagation()}>
-          <button
-            type="button"
-            className={open === menu.id ? "h-10 bg-select px-3 text-base" : "h-10 px-3 text-base hover:bg-select"}
-            onClick={() => setOpen(open === menu.id ? null : menu.id)}
-          >
-            {menu.label}
-          </button>
-          {open === menu.id ? (
-            <div className="absolute top-full left-0 z-30 min-w-64 border border-line bg-field py-1 shadow-sm">
-              {menu.items.map((item) => (
-                <button
-                  key={item.label}
-                  type="button"
-                  className="block min-h-11 w-full px-3 text-left text-base hover:bg-accent-soft"
-                  onClick={() => {
-                    item.run();
-                    setOpen(null);
-                  }}
-                >
-                  {item.label}
-                </button>
-              ))}
-            </div>
-          ) : null}
-        </div>
-      ))}
-      <button type="button" className="h-10 shrink-0 px-3 text-base hover:bg-select" onClick={() => onDialog("help")}>
-        Help
-      </button>
-      <span className="ml-auto flex shrink-0 items-center gap-1 pr-1">
-        <button
-          type="button"
-          aria-pressed={theme === "light"}
-          className={theme === "light" ? "h-8 bg-select px-2 text-sm" : "h-8 px-2 text-sm text-muted hover:bg-select"}
-          onClick={() => chooseTheme("light", setTheme)}
-        >
-          Light
-        </button>
-        <button
-          type="button"
-          aria-pressed={theme === "dark"}
-          className={theme === "dark" ? "h-8 bg-select px-2 text-sm" : "h-8 px-2 text-sm text-muted hover:bg-select"}
-          onClick={() => chooseTheme("dark", setTheme)}
-        >
-          Dark
-        </button>
-        <span className="px-2 text-sm text-muted">Free</span>
-      </span>
-    </header>
-  );
-}
 
 function ToolBar({ onFit, onImport }: { onFit: () => void; onImport: () => void }) {
   const model = useStudio((s) => s.model);
@@ -410,44 +257,50 @@ function ToolBar({ onFit, onImport }: { onFit: () => void; onImport: () => void 
 function LeftDock({ model, tree }: { model: Model | null; tree: TreeNode[] }) {
   const [tab, setTab] = useState<"part" | "project">("part");
   const [bottom, setBottom] = useState<"deformer" | "log">("deformer");
+  const top = [
+    live.panels.part ? { id: "part" as const, label: "Part" } : null,
+    live.panels.project ? { id: "project" as const, label: "Project" } : null,
+  ].filter((item) => item !== null);
+  const low = [
+    live.panels.deformer ? { id: "deformer" as const, label: "Deformer" } : null,
+    live.panels.log ? { id: "log" as const, label: "Log" } : null,
+  ].filter((item) => item !== null);
+  const topTab = top.some((item) => item.id === tab) ? tab : top[0]?.id;
+  const lowTab = low.some((item) => item.id === bottom) ? bottom : low[0]?.id;
+  if (top.length === 0 && low.length === 0) return null;
   return (
     <aside className="hidden min-h-0 w-72 shrink-0 flex-col border-r border-line bg-panel lg:flex">
-      <div className="flex min-h-0 flex-[3] flex-col border-b border-line">
-        <Tabs
-          value={tab}
-          onChange={setTab}
-          options={[
-            { id: "part", label: "Part" },
-            { id: "project", label: "Project" },
-          ]}
-        />
-        {tab === "part" ? <PartList model={model} tree={tree} /> : <ProjectPanel model={model} />}
-      </div>
-      <div className="flex min-h-0 flex-[2] flex-col">
-        <Tabs
-          value={bottom}
-          onChange={setBottom}
-          options={[
-            { id: "deformer", label: "Deformer" },
-            { id: "log", label: "Log" },
-          ]}
-        />
-        {bottom === "deformer" ? <DeformerList model={model} tree={tree} /> : <LogPanel />}
-      </div>
+      {topTab ? (
+        <div className="flex min-h-0 flex-[3] flex-col border-b border-line">
+          <Tabs value={topTab} onChange={setTab} options={top} />
+          {topTab === "part" ? <PartList model={model} tree={tree} /> : <ProjectPanel model={model} />}
+        </div>
+      ) : null}
+      {lowTab ? (
+        <div className="flex min-h-0 flex-[2] flex-col">
+          <Tabs value={lowTab} onChange={setBottom} options={low} />
+          {lowTab === "deformer" ? <DeformerList model={model} tree={tree} /> : <LogPanel />}
+        </div>
+      ) : null}
     </aside>
   );
 }
 
 function MidDock({ model }: { model: Model | null }) {
-  const showInspector = live.workspace !== "animation";
+  const showInspector = live.workspace !== "animation" && live.panels.inspector;
+  const showTool = live.panels.tool;
+  const showParam = live.panels.parameter;
+  if (!showInspector && !showTool && !showParam) return null;
   return (
     <aside className="hidden min-h-0 w-80 shrink-0 flex-col border-r border-line bg-panel lg:flex">
-      <section className={showInspector ? "flex min-h-0 flex-[4] flex-col border-b border-line" : "flex min-h-0 flex-[3] flex-col border-b border-line"}>
-        <DockTitle>Tool Details</DockTitle>
-        <div className="min-h-0 flex-1 overflow-auto">
-          <ToolDetails model={model} />
-        </div>
-      </section>
+      {showTool ? (
+        <section className={showInspector ? "flex min-h-0 flex-[4] flex-col border-b border-line" : "flex min-h-0 flex-[3] flex-col border-b border-line"}>
+          <DockTitle>Tool Details</DockTitle>
+          <div className="min-h-0 flex-1 overflow-auto">
+            <ToolDetails model={model} />
+          </div>
+        </section>
+      ) : null}
       {showInspector ? (
         <section className="flex min-h-0 flex-[4] flex-col border-b border-line">
           <DockTitle>Inspector</DockTitle>
@@ -456,12 +309,14 @@ function MidDock({ model }: { model: Model | null }) {
           </div>
         </section>
       ) : null}
-      <section className="flex min-h-0 flex-[6] flex-col bg-field">
-        <DockTitle>{live.workspace === "modeling" ? "Parameter" : live.workspace === "animation" ? "Dope Sheet" : "Form Keys"}</DockTitle>
-        <div className="min-h-0 flex-1 overflow-auto bg-field">
-          {live.workspace === "modeling" ? <Parameters model={model} /> : <DopeSheet model={model} />}
-        </div>
-      </section>
+      {showParam ? (
+        <section className="flex min-h-0 flex-[6] flex-col bg-field">
+          <DockTitle>{live.workspace === "modeling" ? "Parameter" : live.workspace === "animation" ? "Dope Sheet" : "Form Keys"}</DockTitle>
+          <div className="min-h-0 flex-1 overflow-auto bg-field">
+            {live.workspace === "modeling" ? <Parameters model={model} /> : <DopeSheet model={model} />}
+          </div>
+        </section>
+      ) : null}
     </aside>
   );
 }
@@ -707,17 +562,36 @@ function ProjectPanel({ model }: { model: Model | null }) {
 
 function LogPanel() {
   return (
-    <div className="min-h-0 flex-1 overflow-auto bg-field">
-      <p className="border-b border-line px-2 py-1 text-base text-muted">
-        {live.fps} fps · {live.interp === "extended" ? "extended" : "linear"} · {live.physicsOn ? "physics on" : "physics off"}
-      </p>
-      <ul className="px-2 py-1 text-base">
+    <div className="flex min-h-0 flex-1 flex-col bg-field">
+      <div className="min-h-0 flex-1 overflow-auto px-2 py-1 font-mono text-xs leading-4 text-muted">
         {live.log.map((line, index) => (
-          <li key={`${index}-${line}`} className="py-0.5 text-muted">
-            {line}
-          </li>
+          <p key={`${index}-${line}`}>{line}</p>
         ))}
-      </ul>
+      </div>
+      <div className="flex h-9 shrink-0 items-center gap-2 border-t border-line px-2">
+        <label className="flex items-center gap-1 text-base">
+          <input
+            type="checkbox"
+            checked={live.logOutput}
+            onChange={(event) => {
+              live.logOutput = event.target.checked;
+              bump();
+            }}
+          />
+          Output
+        </label>
+        <button
+          type="button"
+          aria-label="Clear log"
+          className="ml-auto grid size-7 place-items-center text-muted"
+          onClick={() => {
+            live.log = [];
+            bump();
+          }}
+        >
+          <Trash2 className="size-4" />
+        </button>
+      </div>
     </div>
   );
 }
@@ -1109,6 +983,7 @@ function TreeRow({ node, depth, model }: { node: TreeNode; depth: number; model:
           className="flex min-w-0 flex-1 items-center gap-1 text-left"
           onClick={() => {
             live.selectedId = node.id;
+            live.selection = [node.id];
             bump();
           }}
         >
@@ -1591,57 +1466,8 @@ function toggleSelectedVisible(model: Model) {
   bump();
 }
 
-function deleteSelected(model: Model) {
-  const id = live.selectedId;
-  if (!id) {
-    live.status = "Select a part or deformer to delete.";
-    bump();
-    return;
-  }
-  const deformer = model.deformers.find((item) => item.id === id);
-  const mesh = model.meshes.find((item) => item.id === id);
-  const parentId = deformer?.parentId ?? mesh?.parentId ?? null;
-  for (const item of model.deformers) if (item.parentId === id) item.parentId = parentId;
-  for (const item of model.meshes) if (item.parentId === id) item.parentId = parentId;
-  model.deformers = model.deformers.filter((item) => item.id !== id);
-  model.meshes = model.meshes.filter((item) => item.id !== id);
-  model.physics = model.physics.filter((item) => item.targetId !== id);
-  delete model.rotTracks[id];
-  delete model.warpTracks[id];
-  delete model.meshTracks[id];
-  delete model.orderTracks?.[id];
-  delete model.colorTracks?.[id];
-  delete model.opacityTracks?.[id];
-  if (model.orderCorners) model.orderCorners = model.orderCorners.filter((item) => item.meshId !== id);
-  delete model.images[id];
-  live.selectedId = null;
-  live.status = `Deleted ${deformer?.name ?? mesh?.name ?? "selection"}.`;
-  pushLog(live.status);
-  bump();
-}
-
-function setWorkspace(workspace: Workspace) {
-  live.workspace = workspace;
-  live.follow = workspace === "animation";
-  if (workspace === "animation") {
-    live.mode = "perform";
-    live.tool = "select";
-    live.playing = false;
-    live.status = "Animation. Key the timeline. The parameter sliders are the dope sheet.";
-  } else if (workspace === "form") {
-    live.mode = "rig";
-    live.tool = "warp";
-    live.editLevel = 3;
-    live.playing = false;
-    live.follow = false;
-    live.status = "Form animation. Sculpt this frame. It is stored on the timeline, not as a new modeling default.";
-  } else {
-    live.mode = "view";
-    live.tool = "select";
-    live.editLevel = 2;
-    live.status = "Modeling. Parts, deformers, and parameter keyforms.";
-  }
-  bump();
+function deleteSelected(_model: Model) {
+  deleteSelection();
 }
 
 function setTool(tool: Tool) {
@@ -1658,24 +1484,20 @@ function setTool(tool: Tool) {
   bump();
 }
 
-function setLevel(level: EditLevel) {
-  live.editLevel = level;
-  live.status = level === 1 ? "Edit level 1 — select objects." : level === 2 ? "Edit level 2 — deformer handles." : "Edit level 3 — mesh wires.";
-  bump();
-}
-
 function focusDock(dock: "parts" | "deform" | "params" | "inspect") {
   live.dock = dock;
   bump();
 }
 
 function addDeformer(kind: "rotate" | "warp", model: Model) {
+  remember();
   const count = Math.max(1, Math.min(64, Math.round(live.repeat) || 1));
   let id = live.selectedId;
   for (let i = 0; i < count; i++) {
     id = kind === "rotate" ? addRotation(model, id) : addWarp(model, id);
   }
   live.selectedId = id;
+  live.selection = id ? [id] : [];
   live.tool = kind === "rotate" ? "rotate" : "warp";
   live.mode = "rig";
   live.workspace = live.workspace === "animation" ? "modeling" : live.workspace;
@@ -1706,10 +1528,7 @@ function clearArmed(model: Model) {
 }
 
 function closeModel() {
-  live.selectedId = null;
-  live.status = "No model. Import a PSD or a stack of images.";
-  pushLog("Closed model.");
-  useStudio.setState((s) => ({ model: null, rev: s.rev + 1 }));
+  closeDocument();
 }
 
 function applyPreset(preset: (typeof PRESETS)[number]) {

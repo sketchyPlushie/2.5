@@ -21,6 +21,15 @@ export const stage = {
 
 export function startEngine(glCanvas: HTMLCanvasElement, uiCanvas: HTMLCanvasElement) {
   const renderer = new MeshRenderer(glCanvas);
+  const gpu = renderer.info();
+  pushLog("[INFO] Forma Editor");
+  pushLog(`[INFO] ${new Date().toString()}`);
+  pushLog(`[INFO] version : ${gpu.version}`);
+  pushLog(`[INFO] vendor : ${gpu.vendor}`);
+  pushLog(`[INFO] renderer : ${gpu.renderer}`);
+  pushLog("[INFO] vertex shader compiled");
+  pushLog("[INFO] fragment shader compiled");
+  bump();
   const ctx = uiCanvas.getContext("2d");
   const camera: Camera = { x: 400, y: 520, zoom: 1 };
   let fittedFor = -1;
@@ -38,6 +47,8 @@ export function startEngine(glCanvas: HTMLCanvasElement, uiCanvas: HTMLCanvasEle
   let fpsTick = 0;
   let uiTick = 0;
   let drag: Drag | null = null;
+  const trail: Vec2[] = [];
+  let trailSeen = live.trailEpoch;
   let keyed = "";
   let down = { sx: 0, sy: 0, moved: false };
   let restore: { at: number; values: Record<string, number> } | null = null;
@@ -46,7 +57,7 @@ export function startEngine(glCanvas: HTMLCanvasElement, uiCanvas: HTMLCanvasEle
 
   const resize = () => {
     const rect = glCanvas.getBoundingClientRect();
-    const dpr = Math.min(window.devicePixelRatio || 1, 2) * Math.max(1, live.captureScale);
+    const dpr = Math.min(window.devicePixelRatio || 1, 2) * Math.max(1, live.captureScale) * (live.displayQuality === 0.5 ? 0.5 : 1);
     let w = Math.max(1, Math.round(rect.width * dpr));
     let h = Math.max(1, Math.round(rect.height * dpr));
     const long = Math.max(w, h);
@@ -108,12 +119,13 @@ export function startEngine(glCanvas: HTMLCanvasElement, uiCanvas: HTMLCanvasEle
   const drawOverlay = (model: Model, frame: Frame, w: number, h: number, ghosts: Frame[]) => {
     if (!ctx) return;
     ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
-    if (live.guide) {
+    if (live.guide && live.showGuide) {
       ctx.save();
       ctx.globalAlpha = 0.35;
       ctx.drawImage(live.guide, 0, 0, ctx.canvas.width, ctx.canvas.height);
       ctx.restore();
     }
+    drawChrome(model, frame, w, h);
     ctx.save();
     if (live.split) {
       ctx.beginPath();
@@ -145,7 +157,7 @@ export function startEngine(glCanvas: HTMLCanvasElement, uiCanvas: HTMLCanvasEle
       }
       ctx.restore();
     }
-    if (!live.selectedId || live.workspace === "animation") {
+    if (!live.selectedId || live.workspace === "animation" || live.hideSelected) {
       ctx.restore();
       drawSequence();
       return;
@@ -220,6 +232,163 @@ export function startEngine(glCanvas: HTMLCanvasElement, uiCanvas: HTMLCanvasEle
     drawSequence();
   };
 
+  function drawChrome(model: Model, frame: Frame, w: number, h: number) {
+    if (!ctx) return;
+    if (live.showGrid) {
+      ctx.save();
+      ctx.strokeStyle = "rgba(0,0,0,0.12)";
+      ctx.lineWidth = 1;
+      const step = 48 * camera.zoom;
+      const origin = screenOf({ x: 0, y: 0 }, w, h);
+      if (step > 8) {
+        for (let x = origin.x % step; x < w; x += step) {
+          ctx.beginPath();
+          ctx.moveTo(x, 0);
+          ctx.lineTo(x, h);
+          ctx.stroke();
+        }
+        for (let y = origin.y % step; y < h; y += step) {
+          ctx.beginPath();
+          ctx.moveTo(0, y);
+          ctx.lineTo(w, y);
+          ctx.stroke();
+        }
+      }
+      ctx.restore();
+    }
+    const boxes = model.meshes.map((mesh) => {
+      const pts = frame.verts.get(mesh.id) ?? [];
+      let minX = Infinity;
+      let minY = Infinity;
+      let maxX = -Infinity;
+      let maxY = -Infinity;
+      for (const p of pts) {
+        minX = Math.min(minX, p.x);
+        minY = Math.min(minY, p.y);
+        maxX = Math.max(maxX, p.x);
+        maxY = Math.max(maxY, p.y);
+      }
+      return { mesh, minX, minY, maxX, maxY };
+    });
+    if (live.highlightOverlap) {
+      ctx.save();
+      ctx.strokeStyle = "#c4552a";
+      ctx.lineWidth = 1;
+      for (let i = 0; i < boxes.length; i++) {
+        for (let j = i + 1; j < boxes.length; j++) {
+          const a = boxes[i];
+          const b = boxes[j];
+          const hit = a.minX < b.maxX && a.maxX > b.minX && a.minY < b.maxY && a.maxY > b.minY;
+          if (!hit) continue;
+          const s = screenOf({ x: a.minX, y: a.minY }, w, h);
+          const e = screenOf({ x: a.maxX, y: a.maxY }, w, h);
+          ctx.strokeRect(s.x, s.y, e.x - s.x, e.y - s.y);
+        }
+      }
+      ctx.restore();
+    }
+    if (live.showOutside && frame.outside.length) {
+      ctx.save();
+      ctx.strokeStyle = "#b42318";
+      for (const box of boxes) {
+        if (!frame.outside.includes(box.mesh.name)) continue;
+        const s = screenOf({ x: box.minX, y: box.minY }, w, h);
+        const e = screenOf({ x: box.maxX, y: box.maxY }, w, h);
+        ctx.strokeRect(s.x, s.y, e.x - s.x, e.y - s.y);
+      }
+      ctx.restore();
+    }
+    if (live.highlightChildren && live.selectedId) {
+      ctx.save();
+      ctx.strokeStyle = "#2f6ea8";
+      for (const box of boxes) {
+        if (box.mesh.parentId !== live.selectedId) continue;
+        const s = screenOf({ x: box.minX, y: box.minY }, w, h);
+        const e = screenOf({ x: box.maxX, y: box.maxY }, w, h);
+        ctx.strokeRect(s.x, s.y, e.x - s.x, e.y - s.y);
+      }
+      ctx.restore();
+    }
+    if (live.showBounds && live.selectedId) {
+      const box = boxes.find((item) => item.mesh.id === live.selectedId);
+      const pts = box ? null : pointsFor(model, frame, live.selectedId);
+      ctx.save();
+      ctx.strokeStyle = "#111";
+      if (box && Number.isFinite(box.minX)) {
+        const s = screenOf({ x: box.minX, y: box.minY }, w, h);
+        const e = screenOf({ x: box.maxX, y: box.maxY }, w, h);
+        ctx.strokeRect(s.x, s.y, e.x - s.x, e.y - s.y);
+      } else if (pts && pts.length) {
+        let minX = Infinity;
+        let minY = Infinity;
+        let maxX = -Infinity;
+        let maxY = -Infinity;
+        for (const p of pts) {
+          minX = Math.min(minX, p.x);
+          minY = Math.min(minY, p.y);
+          maxX = Math.max(maxX, p.x);
+          maxY = Math.max(maxY, p.y);
+        }
+        const s = screenOf({ x: minX, y: minY }, w, h);
+        const e = screenOf({ x: maxX, y: maxY }, w, h);
+        ctx.strokeRect(s.x, s.y, e.x - s.x, e.y - s.y);
+      }
+      ctx.restore();
+    }
+    if (live.showVertexNumbers && live.selectedId && !live.hideSelected) {
+      const mesh = model.meshes.find((item) => item.id === live.selectedId);
+      const pts = mesh ? frame.verts.get(mesh.id) : null;
+      if (pts) {
+        ctx.save();
+        ctx.fillStyle = "#333";
+        ctx.font = "10px sans-serif";
+        pts.forEach((p, index) => {
+          if (index % 2) return;
+          const s = screenOf(p, w, h);
+          ctx.fillText(String(index), s.x + 4, s.y - 4);
+        });
+        ctx.restore();
+      }
+    }
+    if (live.showNameAtCursor && live.pointer.inside) {
+      const world = worldOf(live.pointer.sx, live.pointer.sy, w, h);
+      const id = hitMesh(frame, model, world);
+      const mesh = model.meshes.find((item) => item.id === id);
+      if (mesh) {
+        ctx.save();
+        ctx.fillStyle = "#111";
+        ctx.font = "12px sans-serif";
+        ctx.fillText(mesh.name, live.pointer.sx + 12, live.pointer.sy - 8);
+        ctx.restore();
+      }
+    }
+    if (live.trackTrajectory && live.selectedId) {
+      const pts = pointsFor(model, frame, live.selectedId);
+      if (pts.length && live.trailEpoch === trailSeen) {
+        const c = pts.reduce((acc, p) => ({ x: acc.x + p.x / pts.length, y: acc.y + p.y / pts.length }), { x: 0, y: 0 });
+        const last = trail[trail.length - 1];
+        if (!last || Math.hypot(last.x - c.x, last.y - c.y) > 1) trail.push(c);
+        if (trail.length > 90) trail.shift();
+      }
+    }
+    if (live.trailEpoch !== trailSeen) {
+      trail.length = 0;
+      trailSeen = live.trailEpoch;
+    }
+    if (trail.length > 1) {
+      ctx.save();
+      ctx.strokeStyle = "#2f6ea8";
+      ctx.beginPath();
+      trail.forEach((p, index) => {
+        const s = screenOf(p, w, h);
+        if (index === 0) ctx.moveTo(s.x, s.y);
+        else ctx.lineTo(s.x, s.y);
+      });
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
   function drawSequence() {
     if (!ctx || live.sequence.length === 0) return;
     const index = sequenceIndex(live.time, live.sequence.length);
@@ -249,10 +418,12 @@ export function startEngine(glCanvas: HTMLCanvasElement, uiCanvas: HTMLCanvasEle
         const handle = frame.handles.get(deformer.id);
         if (handle && Math.hypot(handle.x - world.x, handle.y - world.y) < radius) {
           live.selectedId = deformer.id;
+          live.selection = [deformer.id];
           return { kind: "angle", id: deformer.id };
         }
         if (pivot && Math.hypot(pivot.x - world.x, pivot.y - world.y) < radius) {
           live.selectedId = deformer.id;
+          live.selection = [deformer.id];
           return { kind: "move", id: deformer.id };
         }
       }
@@ -265,6 +436,7 @@ export function startEngine(glCanvas: HTMLCanvasElement, uiCanvas: HTMLCanvasEle
         for (let i = 0; i < pts.length; i++) {
           if (Math.hypot(pts[i].x - world.x, pts[i].y - world.y) < radius) {
             live.selectedId = warp.id;
+            live.selection = [warp.id];
             return { kind: "warp", id: warp.id, index: i };
           }
         }
@@ -284,11 +456,13 @@ export function startEngine(glCanvas: HTMLCanvasElement, uiCanvas: HTMLCanvasEle
       }
       if (best) {
         live.selectedId = best.id;
+        live.selection = [best.id];
         return { kind: "vertex", id: best.id, index: best.index };
       }
     }
     if (meshId && !live.locked[meshId]) {
       live.selectedId = meshId;
+      live.selection = [meshId];
       return { kind: "select", id: meshId };
     }
     return null;
@@ -566,6 +740,7 @@ export function startEngine(glCanvas: HTMLCanvasElement, uiCanvas: HTMLCanvasEle
         if (!hit) {
           if (live.tool === "select") {
             live.selectedId = null;
+        live.selection = [];
             live.status = "Nothing under the pointer.";
           }
           drag = null;

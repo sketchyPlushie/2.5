@@ -28,6 +28,34 @@ export const live = {
   fps: 0,
   zoomPct: 100,
   log: [] as string[],
+  logOutput: true,
+  selection: [] as string[],
+  hidePalettes: false,
+  panels: {
+    part: true,
+    project: true,
+    deformer: true,
+    inspector: true,
+    tool: true,
+    log: true,
+    parameter: true,
+    timeline: false,
+    scene: false,
+    template: false,
+  },
+  showGrid: false,
+  showVertexNumbers: false,
+  showOutside: false,
+  highlightChildren: true,
+  highlightOverlap: true,
+  showChildResize: true,
+  showNameAtCursor: false,
+  hideSelected: false,
+  showBounds: false,
+  showGuide: true,
+  trackTrajectory: false,
+  trailEpoch: 0,
+  displayQuality: 1,
   dock: "parts" as "parts" | "deform" | "params" | "inspect",
   time: 0,
   duration: 5,
@@ -66,8 +94,57 @@ export function bump() {
 }
 
 export function pushLog(message: string) {
-  live.log.unshift(message);
-  if (live.log.length > 40) live.log.length = 40;
+  if (!live.logOutput) return;
+  live.log.push(message);
+  if (live.log.length > 200) live.log.splice(0, live.log.length - 200);
+}
+
+const past: Model[] = [];
+const future: Model[] = [];
+
+function cloneModel(model: Model) {
+  const { images, ...rest } = model;
+  const copy = JSON.parse(JSON.stringify(rest)) as Model;
+  copy.images = { ...images };
+  return copy;
+}
+
+export function remember() {
+  const model = useStudio.getState().model;
+  if (!model) return;
+  past.push(cloneModel(model));
+  if (past.length > 20) past.shift();
+  future.length = 0;
+}
+
+export function undo() {
+  const model = useStudio.getState().model;
+  if (!model || past.length === 0) {
+    live.status = "Nothing to undo.";
+    bump();
+    return;
+  }
+  future.push(cloneModel(model));
+  const prev = past.pop();
+  if (!prev) return;
+  live.status = "Undo.";
+  pushLog("[INFO] Undo.");
+  useStudio.setState((s) => ({ model: prev, rev: s.rev + 1 }));
+}
+
+export function redo() {
+  const model = useStudio.getState().model;
+  if (!model || future.length === 0) {
+    live.status = "Nothing to redo.";
+    bump();
+    return;
+  }
+  past.push(cloneModel(model));
+  const next = future.pop();
+  if (!next) return;
+  live.status = "Redo.";
+  pushLog("[INFO] Redo.");
+  useStudio.setState((s) => ({ model: next, rev: s.rev + 1 }));
 }
 
 export function mountModel(model: Model) {
@@ -93,7 +170,8 @@ export function mountModel(model: Model) {
   live.time = 0;
   live.playing = false;
   live.animKeys = [];
-  live.log = [`Opened ${model.name}. ${model.meshes.length} art meshes, ${model.deformers.length} deformers.`];
+  live.selection = live.selectedId ? [live.selectedId] : [];
+  pushLog(`[INFO] Opened ${model.name}. ${model.meshes.length} art meshes, ${model.deformers.length} deformers.`);
   useStudio.setState((s) => ({ model, rev: s.rev + 1 }));
 }
 

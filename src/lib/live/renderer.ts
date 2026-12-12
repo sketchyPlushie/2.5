@@ -295,6 +295,15 @@ export class MeshRenderer {
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
   }
 
+  info() {
+    const { gl } = this;
+    return {
+      vendor: String(gl.getParameter(gl.VENDOR) ?? ""),
+      renderer: String(gl.getParameter(gl.RENDERER) ?? ""),
+      version: String(gl.getParameter(gl.VERSION) ?? ""),
+    };
+  }
+
   private wire(mesh: Model["meshes"][number], gpu: GpuMesh, verts: { x: number; y: number }[], selected: boolean) {
     const gl = this.gl;
     const lineData = new Float32Array(gpu.wireCount * 2);
