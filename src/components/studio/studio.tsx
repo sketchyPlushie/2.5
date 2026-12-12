@@ -31,7 +31,6 @@ import {
   type PackedModel,
 } from "@/lib/live/import-model";
 import { boundsOf } from "@/lib/live/mesh-build";
-import { buildSample } from "@/lib/live/sample";
 import { IDENTITY_ROT } from "@/lib/live/types";
 import type { ArtMesh, Deformer, Model, Parameter } from "@/lib/live/types";
 import { startEngine } from "./engine";
@@ -92,7 +91,6 @@ export function Studio() {
     if (!gl || !ui) return;
     const started = startEngine(gl, ui);
     engine.current = started;
-    mountModel(buildSample());
     return () => started.stop();
   }, []);
 
