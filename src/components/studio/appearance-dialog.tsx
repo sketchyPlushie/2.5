@@ -1,8 +1,10 @@
 import { useState } from "react";
 import {
   APPEARANCE_PRESETS,
+  DESIGNS,
   applyAppearance,
   cloneAppearance,
+  designImage,
   forgetTheme,
   listThemes,
   loadAppearance,
@@ -65,9 +67,25 @@ export function AppearanceDialog({ onClose }: { onClose: () => void }) {
           <span className="w-1/5" style={{ background: look.colors.canvas }} />
         </div>
         <h3 className="mb-1 font-medium">Lighter</h3>
-        <PresetGrid look={look} tone="light" onPick={(preset) => commit(cloneAppearance(preset.appearance), `${preset.label} applied.`)} />
+        <PresetGrid
+          look={look}
+          tone="light"
+          onPick={(preset) => {
+            const next = cloneAppearance(preset.appearance);
+            next.canvas = { ...next.canvas, ...look.canvas, design: look.canvas.design };
+            commit(next, `${preset.label} applied.`);
+          }}
+        />
         <h3 className="mb-1 mt-3 font-medium">Darker</h3>
-        <PresetGrid look={look} tone="dark" onPick={(preset) => commit(cloneAppearance(preset.appearance), `${preset.label} applied.`)} />
+        <PresetGrid
+          look={look}
+          tone="dark"
+          onPick={(preset) => {
+            const next = cloneAppearance(preset.appearance);
+            next.canvas = { ...next.canvas, ...look.canvas, design: look.canvas.design };
+            commit(next, `${preset.label} applied.`);
+          }}
+        />
         <div className="mb-3 flex flex-wrap items-center gap-1">
           <input aria-label="Theme name" className="h-8 min-w-0 flex-1 border border-line bg-field px-2" value={name} onChange={(event) => setName(event.target.value)} />
           <button
@@ -140,6 +158,28 @@ export function AppearanceDialog({ onClose }: { onClose: () => void }) {
           <Slider label="Fields" value={look.opacity.field} onChange={(value) => commit({ ...look, opacity: { ...look.opacity, field: value } }, "Field opacity updated.")} />
           <Slider label="Canvas" value={look.opacity.canvas} onChange={(value) => commit({ ...look, opacity: { ...look.opacity, canvas: value } }, "Canvas opacity updated.")} />
         </div>
+        <h3 className="mb-1 font-medium">Designs</h3>
+        <div className="mb-3 grid grid-cols-3 gap-1 sm:grid-cols-4">
+          {DESIGNS.map((design) => (
+            <button
+              key={design.id}
+              type="button"
+              className={look.canvas.design === design.id ? "overflow-hidden border-2 border-fg text-left" : "overflow-hidden border border-line text-left"}
+              onClick={() => commit({ ...look, canvas: { ...look.canvas, design: design.id } }, design.id === "none" ? "Design cleared." : `${design.label} design on.`)}
+            >
+              <span
+                className="block h-10"
+                style={{
+                  backgroundColor: look.colors.canvas,
+                  backgroundImage: designImage(design.id, look.colors.accent),
+                  backgroundSize: "36px",
+                  backgroundRepeat: "repeat",
+                }}
+              />
+              <span className="block px-1 py-0.5">{design.label}</span>
+            </button>
+          ))}
+        </div>
         <h3 className="mb-1 font-medium">Canvas background</h3>
         <div className="mb-2 flex flex-wrap gap-1">
           {(["solid", "checker", "image"] as CanvasMode[]).map((mode) => (
@@ -153,7 +193,7 @@ export function AppearanceDialog({ onClose }: { onClose: () => void }) {
             </button>
           ))}
         </div>
-        <Slider label="Checker size" value={(look.canvas.size - 8) / 56} minLabel={`${look.canvas.size}px`} onChange={(value) => commit({ ...look, canvas: { ...look.canvas, size: Math.round(8 + value * 56) } }, "Checker size updated.")} />
+        <Slider label="Pattern size" value={(look.canvas.size - 8) / 56} minLabel={`${look.canvas.size}px`} onChange={(value) => commit({ ...look, canvas: { ...look.canvas, size: Math.round(8 + value * 56) } }, "Pattern size updated.")} />
         <div className="mb-3 mt-2 flex flex-wrap items-center gap-2">
           <label className="h-8 cursor-pointer border border-line px-2 leading-8">
             Upload picture

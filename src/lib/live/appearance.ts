@@ -1,4 +1,20 @@
 export type CanvasMode = "solid" | "checker" | "image";
+export type DesignId = "none" | "hearts" | "stars" | "sparkles" | "flowers" | "diamonds" | "dots" | "stripes" | "waves" | "moons" | "plus" | "rings";
+
+export const DESIGNS: { id: DesignId; label: string }[] = [
+  { id: "none", label: "None" },
+  { id: "hearts", label: "Hearts" },
+  { id: "stars", label: "Stars" },
+  { id: "sparkles", label: "Sparkles" },
+  { id: "flowers", label: "Flowers" },
+  { id: "diamonds", label: "Diamonds" },
+  { id: "dots", label: "Dots" },
+  { id: "stripes", label: "Stripes" },
+  { id: "waves", label: "Waves" },
+  { id: "moons", label: "Moons" },
+  { id: "plus", label: "Plus" },
+  { id: "rings", label: "Rings" },
+];
 
 export type Appearance = {
   colors: {
@@ -25,6 +41,7 @@ export type Appearance = {
     mode: CanvasMode;
     size: number;
     image: string;
+    design: DesignId;
   };
   radius: number;
   fontSize: number;
@@ -46,7 +63,7 @@ const LIGHT: Appearance = {
     select: "#dcdcdc",
   },
   opacity: { chrome: 1, panel: 1, field: 1, canvas: 1 },
-  canvas: { mode: "solid", size: 16, image: "" },
+  canvas: { mode: "solid", size: 16, image: "", design: "none" },
   radius: 2,
   fontSize: 12,
 };
@@ -67,7 +84,7 @@ const DARK: Appearance = {
     select: "#3a3a3a",
   },
   opacity: { chrome: 1, panel: 1, field: 1, canvas: 1 },
-  canvas: { mode: "solid", size: 16, image: "" },
+  canvas: { mode: "solid", size: 16, image: "", design: "none" },
   radius: 2,
   fontSize: 12,
 };
@@ -232,8 +249,10 @@ export function applyAppearance(appearance: Appearance) {
   root.style.fontSize = `${next.fontSize}px`;
   root.dataset.theme = luminance(next.colors.bg) < 0.4 ? "dark" : "light";
   root.dataset.canvas = next.canvas.mode;
+  root.dataset.design = next.canvas.design;
   root.style.setProperty("--checker-size", `${next.canvas.size}px`);
   root.style.setProperty("--canvas-image", next.canvas.image ? `url("${next.canvas.image}")` : "none");
+  root.style.setProperty("--design-image", designImage(next.canvas.design, next.colors.accent));
   document.querySelector('meta[name="theme-color"]')?.setAttribute("content", next.colors.bg);
 }
 
@@ -290,6 +309,7 @@ function normalize(appearance: Appearance): Appearance {
       mode: mode === "checker" || mode === "image" ? mode : "solid",
       size: Math.round(clamp(Number(appearance.canvas?.size) || 16, 8, 64)),
       image: typeof appearance.canvas?.image === "string" && appearance.canvas.image.startsWith("data:image/") ? appearance.canvas.image : "",
+      design: DESIGNS.some((item) => item.id === appearance.canvas?.design) ? appearance.canvas.design : "none",
     },
     radius: Math.round(clamp(Number(appearance.radius) || 0, 0, 12)),
     fontSize: Math.round(clamp(Number(appearance.fontSize) || 12, 11, 18)),
@@ -308,6 +328,38 @@ function cleanHex(value: string, fallback: string) {
   }
   return `#${match[1].toLowerCase()}`;
 }
+
+export function designImage(id: string, color: string) {
+  const shape = SHAPES[id as DesignId];
+  if (!shape) return "none";
+  const fill = /^#[0-9a-f]{6}$/i.test(color) ? color : "#2f6ea8";
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">${shape.split("COLOR").join(fill)}</svg>`;
+  return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
+}
+
+function star(cx: number, cy: number, outer: number, inner: number) {
+  const points = [];
+  for (let i = 0; i < 10; i += 1) {
+    const angle = (Math.PI / 5) * i - Math.PI / 2;
+    const radius = i % 2 === 0 ? outer : inner;
+    points.push(`${(cx + Math.cos(angle) * radius).toFixed(1)},${(cy + Math.sin(angle) * radius).toFixed(1)}`);
+  }
+  return points.join(" ");
+}
+
+const SHAPES: Partial<Record<DesignId, string>> = {
+  hearts: `<path fill="COLOR" d="M14 24c0-4.2 3.4-7.4 7.4-7.4 2.3 0 4.2 1 5.2 2.7 1-1.7 2.9-2.7 5.2-2.7 4 0 7.4 3.2 7.4 7.4 0 7.6-8.6 13-12.6 17.2C22.6 37 14 31.6 14 24z"/><path fill="COLOR" opacity=".5" d="M40 44c0-2.6 2-4.6 4.6-4.6 1.4 0 2.6.6 3.2 1.7.6-1.1 1.8-1.7 3.2-1.7 2.6 0 4.6 2 4.6 4.6 0 4.6-5.2 8-7.8 10.4C45.2 52 40 48.6 40 44z"/>`,
+  stars: `<polygon fill="COLOR" points="${star(20, 20, 12, 5)}"/><polygon fill="COLOR" opacity=".5" points="${star(46, 46, 8, 3.2)}"/>`,
+  sparkles: `<polygon fill="COLOR" points="${star(18, 18, 11, 2)}"/><polygon fill="COLOR" opacity=".55" points="${star(46, 42, 7, 1.4)}"/><polygon fill="COLOR" opacity=".35" points="${star(40, 16, 4, 0.8)}"/>`,
+  flowers: `<g fill="COLOR"><circle cx="20" cy="14" r="5"/><circle cx="14" cy="22" r="5"/><circle cx="26" cy="22" r="5"/><circle cx="17" cy="30" r="5"/><circle cx="25" cy="30" r="5"/><circle cx="20" cy="22" r="3.5" opacity=".55"/></g><g fill="COLOR" opacity=".5"><circle cx="48" cy="42" r="3.4"/><circle cx="44" cy="47" r="3.4"/><circle cx="52" cy="47" r="3.4"/><circle cx="46" cy="52" r="3.4"/><circle cx="51" cy="52" r="3.4"/><circle cx="48" cy="48" r="2.4"/></g>`,
+  diamonds: `<path fill="COLOR" d="M20 6 34 20 20 34 6 20z"/><path fill="COLOR" opacity=".5" d="M46 34 56 44 46 54 36 44z"/>`,
+  dots: `<circle fill="COLOR" cx="16" cy="16" r="6"/><circle fill="COLOR" opacity=".45" cx="46" cy="46" r="4"/>`,
+  stripes: `<path fill="COLOR" d="M0 0h10v64H0zM22 0h10v64H22zM44 0h10v64H44z" opacity=".85"/>`,
+  waves: `<path fill="none" stroke="COLOR" stroke-width="3" d="M0 20c8 0 8-8 16-8s8 8 16 8 8-8 16-8 8 8 16 8"/><path fill="none" stroke="COLOR" stroke-width="3" opacity=".45" d="M0 44c8 0 8-8 16-8s8 8 16 8 8-8 16-8 8 8 16 8"/>`,
+  moons: `<path fill="COLOR" d="M28 8a16 16 0 1 0 14 24 12 12 0 1 1-14-24z"/><path fill="COLOR" opacity=".45" d="M50 36a8 8 0 1 0 7 12 6 6 0 1 1-7-12z"/>`,
+  plus: `<path fill="COLOR" d="M16 8h8v8h8v8h-8v8h-8v-8H8v-8h8z"/><path fill="COLOR" opacity=".5" d="M44 40h4v4h4v4h-4v4h-4v-4h-4v-4h4z"/>`,
+  rings: `<circle fill="none" stroke="COLOR" stroke-width="3" cx="20" cy="20" r="10"/><circle fill="none" stroke="COLOR" stroke-width="2" opacity=".5" cx="46" cy="46" r="7"/>`,
+};
 
 function rgba(hex: string, alpha: number) {
   const n = Number.parseInt(hex.slice(1), 16);

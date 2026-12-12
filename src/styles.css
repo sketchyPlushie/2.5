@@ -40,7 +40,10 @@
   html,
   body {
     height: 100%;
-    background: var(--color-bg);
+    background-color: var(--color-bg);
+    background-image: var(--design-image, none);
+    background-repeat: repeat;
+    background-size: calc(var(--checker-size, 16px) * 4);
     color: var(--color-fg);
     font-family: var(--font-sans);
   }
@@ -87,27 +90,38 @@
 @layer components {
   .stage-bg {
     background-color: var(--color-canvas);
-    background-image: none;
+    background-image: var(--design-image, none);
+    background-repeat: repeat;
+    background-size: calc(var(--checker-size, 16px) * 4);
   }
 
   html[data-canvas="checker"] .stage-bg {
     background-image:
+      var(--design-image, none),
       linear-gradient(45deg, var(--color-checker) 25%, transparent 25%),
       linear-gradient(-45deg, var(--color-checker) 25%, transparent 25%),
       linear-gradient(45deg, transparent 75%, var(--color-checker) 75%),
       linear-gradient(-45deg, transparent 75%, var(--color-checker) 75%);
-    background-size: var(--checker-size, 16px) var(--checker-size, 16px);
+    background-size:
+      calc(var(--checker-size, 16px) * 4),
+      var(--checker-size, 16px) var(--checker-size, 16px),
+      var(--checker-size, 16px) var(--checker-size, 16px),
+      var(--checker-size, 16px) var(--checker-size, 16px),
+      var(--checker-size, 16px) var(--checker-size, 16px);
     background-position:
+      0 0,
       0 0,
       0 calc(var(--checker-size, 16px) / 2),
       calc(var(--checker-size, 16px) / 2) calc(var(--checker-size, 16px) / -2),
       calc(var(--checker-size, 16px) / -2) 0;
+    background-repeat: repeat;
   }
 
   html[data-canvas="image"] .stage-bg {
-    background-image: var(--canvas-image);
-    background-size: cover;
-    background-position: center;
+    background-image: var(--design-image, none), var(--canvas-image);
+    background-size: calc(var(--checker-size, 16px) * 4), cover;
+    background-position: 0 0, center;
+    background-repeat: repeat, no-repeat;
   }
 
   .stage-checker {
