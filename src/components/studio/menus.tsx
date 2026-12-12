@@ -306,6 +306,18 @@ export function setLevel(level: EditLevel) {
   bump();
 }
 
+function downloadWindows() {
+  const link = document.createElement("a");
+  link.href = "/Forma-Editor-Windows.exe";
+  link.download = "Forma-Editor-Windows.exe";
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  live.status = "Downloading Forma Editor for Windows. Open the file. If Windows says the publisher is unknown, choose More info, then Run anyway. It does not need an installer.";
+  pushLog("[INFO] Windows download started.");
+  bump();
+}
+
 function openLog() {
   live.panels.log = true;
   live.hidePalettes = false;
@@ -429,6 +441,7 @@ export function MenuBar({
         { sep: true, label: "" },
         { label: "Save", shortcut: "Ctrl+S", run: () => save(false) },
         { label: "Save as…", shortcut: "Ctrl+Shift+S", run: () => save(true) },
+        { label: "Download for Windows", run: downloadWindows },
         {
           label: "Export Image/Video",
           children: [
@@ -686,7 +699,7 @@ export function MenuBar({
         { label: "User Manual", run: () => onDialog("help") },
         { label: "Go to Live2D Web Page", run: () => setDialog("about") },
         { label: "Product Page", run: () => window.open(PROJECT, "_blank", "noopener") },
-        { label: "Download Page", run: () => window.open(PROJECT, "_blank", "noopener") },
+        { label: "Download for Windows", run: downloadWindows },
         {
           label: "Sample Model",
           run: () => {

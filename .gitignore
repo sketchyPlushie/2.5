@@ -1,4 +1,7 @@
 node_modules
+desktop/node_modules
+desktop/app
+desktop/release
 .grok
 .vercel
 .tanstack
