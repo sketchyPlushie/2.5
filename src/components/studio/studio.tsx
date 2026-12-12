@@ -132,7 +132,7 @@ export function Studio() {
       setError("");
       const next = await filesToModel(list);
       mountModel(next);
-      live.status = "Imported layers as art meshes. Draw order follows the stack.";
+      live.status = "Imported layers as art meshes. Mesh density stops only at the 16-bit index buffer.";
       pushLog(`Imported ${next.meshes.length} art meshes.`);
       bump();
     } catch (err) {
@@ -1162,6 +1162,17 @@ function DopeSheet({ model }: { model: Model | null }) {
       </div>
       {live.showGraph ? <Graph model={model} /> : null}
       <ul className="space-y-2">
+        {live.sequence.length > 0 ? (
+          <li>
+            <p className="mb-1 text-muted">Image sequence</p>
+            <div className="relative h-6 border border-line bg-chrome">
+              {live.sequenceKeys.map((key) => (
+                <span key={key.t} className="absolute top-1.5 size-3 -translate-x-1/2 rotate-45 bg-accent" style={{ left: `${(key.t / live.duration) * 100}%` }} />
+              ))}
+              <span className="absolute inset-y-0 w-0.5 bg-fg" style={{ left: `${(live.time / live.duration) * 100}%` }} />
+            </div>
+          </li>
+        ) : null}
         {model.parameters.map((param) => (
           <li key={param.id}>
             <button
@@ -1193,7 +1204,15 @@ function DopeSheet({ model }: { model: Model | null }) {
 
 function Graph({ model }: { model: Model }) {
   const param = model.parameters.find((item) => item.id === live.armedParamId) ?? model.parameters[0];
-  if (!param) return null;
+  return (
+    <div className="mb-3 space-y-2">
+      {param ? <ParameterGraph param={param} /> : null}
+      {live.sequence.length > 0 ? <SequenceGraph /> : null}
+    </div>
+  );
+}
+
+function ParameterGraph({ param }: { param: Model["parameters"][number] }) {
   const keys = [...live.animKeys].sort((a, b) => a.t - b.t);
   const span = param.max - param.min || 1;
   const pts = keys
@@ -1207,9 +1226,44 @@ function Graph({ model }: { model: Model }) {
     .filter(Boolean)
     .join(" ");
   return (
-    <svg viewBox="0 0 100 100" className="mb-3 h-28 w-full border border-line bg-chrome" preserveAspectRatio="none">
-      <polyline points={pts} fill="none" stroke="currentColor" strokeWidth="1.5" className="text-accent" />
-    </svg>
+    <div>
+      <p className="mb-1 text-muted">{param.name}</p>
+      <svg viewBox="0 0 100 100" className="h-28 w-full border border-line bg-chrome" preserveAspectRatio="none">
+        <polyline points={pts} fill="none" stroke="currentColor" strokeWidth="1.5" className="text-accent" />
+      </svg>
+    </div>
+  );
+}
+
+function SequenceGraph() {
+  const count = live.sequence.length;
+  const keys = [...live.sequenceKeys].sort((a, b) => a.t - b.t);
+  const span = Math.max(1, count - 1);
+  const pts = keys
+    .map((key) => `${(key.t / live.duration) * 100},${(1 - key.frame / span) * 100}`)
+    .join(" ");
+  const keyAt = (event: { currentTarget: SVGSVGElement; clientX: number; clientY: number }) => {
+    const rect = event.currentTarget.getBoundingClientRect();
+    const u = Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width));
+    const v = Math.min(1, Math.max(0, (event.clientY - rect.top) / rect.height));
+    const t = u * live.duration;
+    const frame = Math.round((1 - v) * span);
+    live.sequenceKeys = live.sequenceKeys.filter((key) => Math.abs(key.t - t) > 0.04);
+    live.sequenceKeys.push({ t, frame });
+    live.time = t;
+    live.status = `Sequence frame ${frame + 1} at ${t.toFixed(2)}s.`;
+    bump();
+  };
+  return (
+    <div>
+      <p className="mb-1 text-muted">Image sequence time remap. Click the graph to key a frame.</p>
+      <svg viewBox="0 0 100 100" className="h-28 w-full border border-line bg-chrome" preserveAspectRatio="none" onPointerDown={keyAt}>
+        <polyline points={pts} fill="none" stroke="currentColor" strokeWidth="1.5" className="text-accent" />
+        {keys.map((key) => (
+          <circle key={key.t} cx={(key.t / live.duration) * 100} cy={(1 - key.frame / span) * 100} r="1.6" className="fill-accent" />
+        ))}
+      </svg>
+    </div>
   );
 }
 
@@ -1616,7 +1670,7 @@ function focusDock(dock: "parts" | "deform" | "params" | "inspect") {
 }
 
 function addDeformer(kind: "rotate" | "warp", model: Model) {
-  const count = Math.max(1, Math.min(8, Math.round(live.repeat) || 1));
+  const count = Math.max(1, Math.min(64, Math.round(live.repeat) || 1));
   let id = live.selectedId;
   for (let i = 0; i < count; i++) {
     id = kind === "rotate" ? addRotation(model, id) : addWarp(model, id);

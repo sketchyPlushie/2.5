@@ -47,6 +47,9 @@ export const live = {
   matrixB: "angleY",
   sequence: [] as HTMLImageElement[],
   sequenceRate: 1,
+  sequenceKeys: [] as { t: number; frame: number }[],
+  exportScale: 1,
+  captureScale: 1,
   formClip: null as import("@/lib/live/pro").FormClip | null,
   meshClip: null as import("@/lib/live/pro").MeshClip | null,
 };

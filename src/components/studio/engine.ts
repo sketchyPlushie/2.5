@@ -1,6 +1,6 @@
 import { evaluate, stepPhysics, worldToParent, type Frame } from "@/lib/live/evaluate";
 import { keyMesh, keyRotation, keyWarp } from "@/lib/live/key";
-import { mirrorKeyed } from "@/lib/live/pro";
+import { mirrorKeyed, sequenceIndex } from "@/lib/live/pro";
 import { hitMesh, MeshRenderer, type Camera } from "@/lib/live/renderer";
 import { IDENTITY_ROT, type Model, type PhysicsState, type Vec2 } from "@/lib/live/types";
 import { bump, live, pushLog, useStudio } from "./store";
@@ -46,9 +46,15 @@ export function startEngine(glCanvas: HTMLCanvasElement, uiCanvas: HTMLCanvasEle
 
   const resize = () => {
     const rect = glCanvas.getBoundingClientRect();
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const w = Math.max(1, Math.round(rect.width * dpr));
-    const h = Math.max(1, Math.round(rect.height * dpr));
+    const dpr = Math.min(window.devicePixelRatio || 1, 2) * Math.max(1, live.captureScale);
+    let w = Math.max(1, Math.round(rect.width * dpr));
+    let h = Math.max(1, Math.round(rect.height * dpr));
+    const long = Math.max(w, h);
+    if (long > 4096) {
+      const fit = 4096 / long;
+      w = Math.max(1, Math.round(w * fit));
+      h = Math.max(1, Math.round(h * fit));
+    }
     if (glCanvas.width !== w || glCanvas.height !== h) {
       glCanvas.width = w;
       glCanvas.height = h;
@@ -216,7 +222,7 @@ export function startEngine(glCanvas: HTMLCanvasElement, uiCanvas: HTMLCanvasEle
 
   function drawSequence() {
     if (!ctx || live.sequence.length === 0) return;
-    const index = Math.floor(live.time * Math.max(0.1, live.sequenceRate) * 12) % live.sequence.length;
+    const index = sequenceIndex(live.time, live.sequence.length);
     const image = live.sequence[index];
     const bw = Math.min(180, ctx.canvas.width * 0.28);
     const bh = bw * (image.height / Math.max(1, image.width));

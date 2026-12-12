@@ -7,6 +7,88 @@ import { bump, live, pushLog } from "@/components/studio/store";
 
 export const meshPreset = { cols: 0, rows: 0 };
 
+/** Grid density with no product cap. The only stop is the 16-bit index buffer. */
+export function fitMeshGrid(width: number, height: number) {
+  let cols = meshPreset.cols > 0 ? meshPreset.cols : Math.max(2, Math.round(width / 28));
+  let rows = meshPreset.rows > 0 ? meshPreset.rows : Math.max(2, Math.round(height / 28));
+  cols = Math.max(1, Math.round(cols));
+  rows = Math.max(1, Math.round(rows));
+  const asked = cols * rows;
+  while (cols * rows * 6 > 60000 && (cols > 1 || rows > 1)) {
+    if (cols >= rows && cols > 1) cols -= 1;
+    else if (rows > 1) rows -= 1;
+    else break;
+  }
+  return { cols, rows, clamped: cols * rows < asked };
+}
+
+export function sequenceIndex(time: number, count: number) {
+  if (count <= 0) return 0;
+  const keys = [...live.sequenceKeys].sort((a, b) => a.t - b.t);
+  const wrap = (frame: number) => ((Math.round(frame) % count) + count) % count;
+  if (keys.length === 0) return wrap(time * Math.max(0.1, live.sequenceRate) * 12);
+  if (time <= keys[0].t) return wrap(keys[0].frame);
+  const last = keys[keys.length - 1];
+  if (time >= last.t) return wrap(last.frame);
+  for (let i = 0; i < keys.length - 1; i++) {
+    const a = keys[i];
+    const b = keys[i + 1];
+    if (time >= a.t && time <= b.t) {
+      const u = (time - a.t) / (b.t - a.t || 1);
+      return wrap(a.frame + (b.frame - a.frame) * u);
+    }
+  }
+  return wrap(keys[0].frame);
+}
+
+const SEAT_KEY = "forma-seats";
+const DEVICE_KEY = "forma-device";
+
+export function thisDeviceId() {
+  if (typeof localStorage === "undefined") return "";
+  let id = localStorage.getItem(DEVICE_KEY);
+  if (!id) {
+    id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+    localStorage.setItem(DEVICE_KEY, id);
+  }
+  return id;
+}
+
+export function readSeats(): { id: string; name: string }[] {
+  if (typeof localStorage === "undefined") return [];
+  try {
+    const parsed = JSON.parse(localStorage.getItem(SEAT_KEY) ?? "[]") as { id: string; name: string }[];
+    return Array.isArray(parsed) ? parsed.filter((seat) => seat && typeof seat.id === "string").slice(0, 2) : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeSeats(seats: { id: string; name: string }[]) {
+  localStorage.setItem(SEAT_KEY, JSON.stringify(seats.slice(0, 2)));
+}
+
+export function claimSeat(name: string) {
+  const id = thisDeviceId();
+  const label = name.trim() || "This browser";
+  const seats = readSeats();
+  const mine = seats.find((seat) => seat.id === id);
+  if (mine) {
+    mine.name = label;
+    writeSeats(seats);
+    return `Updated “${label}”. This list lives in this browser only.`;
+  }
+  if (seats.length >= 2) return "Two names are already saved here. Remove one first. This does not lock another computer.";
+  seats.push({ id, name: label });
+  writeSeats(seats);
+  return `Saved “${label}” as seat ${seats.length} of 2.`;
+}
+
+export function forgetSeat(id: string) {
+  writeSeats(readSeats().filter((seat) => seat.id !== id));
+  return "Removed that seat from this browser.";
+}
+
 export type FormClip =
   | { kind: "rotation"; pose: RotationPose }
   | { kind: "warp"; points: Vec2[] }

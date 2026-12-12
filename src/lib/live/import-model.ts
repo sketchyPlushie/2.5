@@ -2,7 +2,7 @@ import { canvasFromRgba, makeMesh } from "./mesh-build";
 import { gridPoints } from "./math";
 import { parsePsd } from "./psd";
 import { buildSample, STUDIO_PARAMS } from "./sample";
-import { meshPreset } from "./pro";
+import { fitMeshGrid } from "./pro";
 import type { Model, RotationDeformer, Vec2, WarpDeformer } from "./types";
 
 function blank(name: string, width: number, height: number): Model {
@@ -44,8 +44,9 @@ function layerMesh(
     pivot,
     z,
   });
-  const cols = meshPreset.cols > 0 ? meshPreset.cols : Math.max(2, Math.min(8, Math.round(w / 56)));
-  const rows = meshPreset.rows > 0 ? meshPreset.rows : Math.max(2, Math.min(8, Math.round(h / 56)));
+  const grid = fitMeshGrid(w, h);
+  const cols = grid.cols;
+  const rows = grid.rows;
   model.images[meshId] = canvas;
   const mesh = makeMesh(meshId, safe, rotId, { canvas, x, y, w, h }, cols, rows, z, meshId);
   model.meshes.push(mesh);

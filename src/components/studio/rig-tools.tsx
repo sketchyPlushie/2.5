@@ -1,11 +1,13 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { packModel } from "@/lib/live/import-model";
 import {
   applyCsv,
   bakeParent,
+  claimSeat,
   copyForm,
   copyMesh,
   encodeGif,
+  forgetSeat,
   keyColors,
   keyDrawOrder,
   keyOrderCorner,
@@ -13,8 +15,10 @@ import {
   modelToCsv,
   pasteForm,
   pasteMesh,
+  readSeats,
   scaleModel,
   sortParameterStructure,
+  thisDeviceId,
   zipStore,
 } from "@/lib/live/pro";
 import type { Model } from "@/lib/live/types";
@@ -209,19 +213,21 @@ export function RigTools({ model }: { model: Model | null }) {
             bump();
           }}
         />
-        <div className="flex gap-1">
-          {[1, 2, 3].map((step) => (
-            <Btn
-              key={step}
-              onClick={() => {
-                live.frameStep = step;
-                live.status = step === 1 ? "Every frame." : `${step}-frame step.`;
-                bump();
-              }}
-            >
-              {step === live.frameStep ? `Step ${step}` : String(step)}
-            </Btn>
-          ))}
+        <div className="flex flex-wrap items-center gap-1">
+          <span className="text-muted">Frame step</span>
+          <input
+            aria-label="Frame step"
+            className="h-7 w-16 border border-line bg-field px-1"
+            type="number"
+            min={1}
+            max={60}
+            value={live.frameStep}
+            onChange={(event) => {
+              live.frameStep = Math.max(1, Math.min(60, Math.round(Number(event.target.value) || 1)));
+              live.status = live.frameStep === 1 ? "Every frame." : `${live.frameStep}-frame step.`;
+              bump();
+            }}
+          />
         </div>
       </Group>
       <Group title="Hierarchy">
@@ -234,10 +240,10 @@ export function RigTools({ model }: { model: Model | null }) {
             className="h-7 w-14 border border-line bg-field px-1"
             type="number"
             min={1}
-            max={8}
+            max={64}
             value={live.repeat}
             onChange={(event) => {
-              live.repeat = Math.max(1, Math.min(8, Number(event.target.value) || 1));
+              live.repeat = Math.max(1, Math.min(64, Number(event.target.value) || 1));
               bump();
             }}
           />
@@ -249,10 +255,10 @@ export function RigTools({ model }: { model: Model | null }) {
             className="h-7 w-14 border border-line bg-field px-1"
             type="number"
             min={0}
-            max={12}
+            max={256}
             value={meshPreset.cols}
             onChange={(event) => {
-              meshPreset.cols = Math.max(0, Math.min(12, Number(event.target.value) || 0));
+              meshPreset.cols = Math.max(0, Math.min(256, Number(event.target.value) || 0));
               bump();
             }}
           />
@@ -261,10 +267,10 @@ export function RigTools({ model }: { model: Model | null }) {
             className="h-7 w-14 border border-line bg-field px-1"
             type="number"
             min={0}
-            max={12}
+            max={256}
             value={meshPreset.rows}
             onChange={(event) => {
-              meshPreset.rows = Math.max(0, Math.min(12, Number(event.target.value) || 0));
+              meshPreset.rows = Math.max(0, Math.min(256, Number(event.target.value) || 0));
               bump();
             }}
           />
@@ -285,10 +291,24 @@ export function RigTools({ model }: { model: Model | null }) {
           <Btn onClick={() => void exportFrames(model, "png")}>PNG sequence</Btn>
           <Btn onClick={() => void exportFrames(model, "gif")}>GIF</Btn>
         </div>
+        <div className="flex gap-1">
+          {[1, 2].map((scale) => (
+            <Btn
+              key={scale}
+              onClick={() => {
+                live.exportScale = scale;
+                live.status = scale === 1 ? "Export at the screen buffer." : "Export at 2× the screen buffer, up to 4096px on the long edge.";
+                bump();
+              }}
+            >
+              {live.exportScale === scale ? `${scale}×` : `${scale}× export`}
+            </Btn>
+          ))}
+        </div>
         <Btn onClick={() => void importSequence()}>Import image sequence</Btn>
         {live.sequence.length ? (
           <label className="block">
-            Time remap {live.sequenceRate.toFixed(2)}
+            Rate when the graph has no keys {live.sequenceRate.toFixed(2)}
             <input
               aria-label="Sequence rate"
               type="range"
@@ -303,7 +323,8 @@ export function RigTools({ model }: { model: Model | null }) {
             />
           </label>
         ) : null}
-        <p className="text-muted">WebM, PNG, and GIF use the on-screen canvas. There is no watermark and no MOV export.</p>
+        <Seats />
+        <p className="text-muted">PNG and GIF export every frame at the chosen scale. The long edge stops at 4096px because that is the drawing buffer, not a free-tier cap. WebM records the canvas with no watermark.</p>
       </Group>
     </div>
   );
@@ -394,6 +415,52 @@ function ColorRow({
   );
 }
 
+function Seats() {
+  const [name, setName] = useState("Desk");
+  const [seats, setSeats] = useState<{ id: string; name: string }[]>([]);
+  const [self, setSelf] = useState("");
+  const refresh = () => {
+    setSeats(readSeats());
+    setSelf(thisDeviceId());
+  };
+  useEffect(refresh, []);
+  return (
+    <div className="space-y-1 border-t border-line pt-1">
+      <p>Two seats, saved in this browser</p>
+      {seats.length === 0 ? <p className="text-muted">No seats named yet.</p> : null}
+      {seats.map((seat) => (
+        <div key={seat.id} className="flex items-center justify-between gap-2">
+          <span>
+            {seat.name}
+            {seat.id === self ? " · this browser" : ""}
+          </span>
+          <Btn
+            onClick={() => {
+              live.status = forgetSeat(seat.id);
+              refresh();
+              bump();
+            }}
+          >
+            Remove
+          </Btn>
+        </div>
+      ))}
+      <label className="flex items-center gap-1">
+        <input className="h-7 min-w-0 flex-1 border border-line bg-field px-1" aria-label="Seat name" value={name} onChange={(event) => setName(event.target.value)} />
+        <Btn
+          onClick={() => {
+            live.status = claimSeat(name);
+            refresh();
+            bump();
+          }}
+        >
+          Save seat
+        </Btn>
+      </label>
+    </div>
+  );
+}
+
 function download(name: string, blob: Blob) {
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
@@ -429,6 +496,12 @@ async function recordWebm() {
     return;
   }
   const mime = MediaRecorder.isTypeSupported("video/webm;codecs=vp9") ? "video/webm;codecs=vp9" : "video/webm";
+  live.playing = true;
+  live.time = 0;
+  live.captureScale = live.exportScale || 1;
+  live.status = "Recording WebM.";
+  bump();
+  await wait(90);
   const stream = canvas.captureStream(30);
   const recorder = new MediaRecorder(stream, { mimeType: mime });
   const chunks: Blob[] = [];
@@ -438,17 +511,14 @@ async function recordWebm() {
   const done = new Promise<void>((resolve) => {
     recorder.onstop = () => resolve();
   });
-  live.playing = true;
-  live.time = 0;
-  live.status = "Recording WebM.";
-  bump();
   recorder.start();
   await wait(Math.max(0.4, live.duration) * 1000);
   recorder.stop();
   await done;
   live.playing = false;
+  live.captureScale = 1;
   download("forma.webm", new Blob(chunks, { type: "video/webm" }));
-  live.status = "Saved forma.webm at the canvas size.";
+  live.status = `Saved forma.webm at ${canvas.width}×${canvas.height}.`;
   bump();
 }
 
@@ -456,42 +526,53 @@ async function exportFrames(model: Model | null, kind: "png" | "gif") {
   const canvas = stage.canvas;
   if (!canvas || !model) return;
   const step = Math.max(live.frameStep, 1) / 24;
-  const count = Math.min(48, Math.max(1, Math.ceil(live.duration / step)));
+  const count = Math.max(1, Math.ceil(live.duration / step));
   const saved = live.time;
   live.playing = false;
+  live.captureScale = live.exportScale || 1;
+  bump();
+  await wait(90);
+  const pixels = canvas.width * canvas.height * count;
+  if (kind === "gif" && pixels > 40_000_000) {
+    live.captureScale = 1;
+    live.time = saved;
+    live.status = "That GIF would not fit in memory. Shorten the timeline or use the PNG sequence, which keeps full resolution.";
+    bump();
+    return;
+  }
   if (kind === "png") {
     const files: { name: string; data: Uint8Array }[] = [];
     for (let i = 0; i < count; i++) {
       live.time = Math.min(live.duration, i * step);
       bump();
-      await wait(50);
+      await wait(40);
       const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/png"));
-      if (blob) files.push({ name: `frame-${String(i).padStart(3, "0")}.png`, data: new Uint8Array(await blob.arrayBuffer()) });
+      if (blob) files.push({ name: `frame-${String(i).padStart(4, "0")}.png`, data: new Uint8Array(await blob.arrayBuffer()) });
     }
     download("frames.zip", zipStore(files));
   } else {
-    const scale = 320 / canvas.width;
-    const w = 320;
-    const h = Math.max(1, Math.round(canvas.height * scale));
+    const w = canvas.width;
+    const h = canvas.height;
     const copy = document.createElement("canvas");
     copy.width = w;
     copy.height = h;
-    const ctx = copy.getContext("2d");
+    const ctx = copy.getContext("2d", { willReadFrequently: true });
     const frames: Uint8ClampedArray[] = [];
     for (let i = 0; i < count; i++) {
       live.time = Math.min(live.duration, i * step);
       bump();
-      await wait(50);
+      await wait(40);
       ctx?.clearRect(0, 0, w, h);
       ctx?.drawImage(canvas, 0, 0, w, h);
       const data = ctx?.getImageData(0, 0, w, h).data;
-      if (data) frames.push(data);
+      if (data) frames.push(new Uint8ClampedArray(data));
     }
-    const gif = encodeGif(w, h, frames, Math.round(step * 100));
+    const gif = encodeGif(w, h, frames, Math.max(2, Math.round(step * 100)));
     download("forma.gif", new Blob([gif], { type: "image/gif" }));
   }
   live.time = saved;
-  live.status = kind === "png" ? `Saved ${count} PNG frames.` : `Saved a ${count}-frame GIF.`;
+  live.captureScale = 1;
+  live.status = `${kind === "png" ? "PNG sequence" : "GIF"}: ${count} frames at ${canvas.width}×${canvas.height}.`;
   pushLog(live.status);
   bump();
 }
@@ -515,7 +596,8 @@ async function importSequence() {
     }),
   );
   live.sequence = images;
-  live.status = `Imported ${images.length} sequence frames.`;
+  live.sequenceKeys = [];
+  live.status = `Imported ${images.length} sequence frames. Key them on the graph to remap time.`;
   pushLog(live.status);
   bump();
 }
