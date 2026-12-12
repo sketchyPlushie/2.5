@@ -791,6 +791,16 @@ export function MenuBar({
         <button type="button" className={theme === "dark" ? "h-8 bg-select px-2 text-sm" : "h-8 px-2 text-sm text-muted hover:bg-select"} onClick={() => chooseTheme("dark", setTheme)}>
           Dark
         </button>
+        <button
+          type="button"
+          className="h-8 px-2 text-sm hover:bg-select"
+          onClick={() => {
+            setOpen(null);
+            setDialog("env");
+          }}
+        >
+          Appearance
+        </button>
       </span>
       {dialog === "shortcuts" ? <ShortcutDialog onClose={() => setDialog(null)} /> : null}
       {dialog === "stats" ? <StatsDialog onClose={() => setDialog(null)} /> : null}
