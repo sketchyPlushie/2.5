@@ -26,7 +26,6 @@ import {
   addWarp,
   cycleParent,
   filesToModel,
-  packModel,
   unpackModel,
   type PackedModel,
 } from "@/lib/live/import-model";
@@ -43,7 +42,6 @@ import {
   mountModel,
   pushLog,
   remember,
-  resetPose,
   useStudio,
   type EditLevel,
   type Tool,
@@ -241,7 +239,7 @@ function ToolBar({ onFit, onImport }: { onFit: () => void; onImport: () => void 
                 ? "grid size-11 place-items-center rounded-sm bg-select text-fg"
                 : "grid size-11 place-items-center rounded-sm text-muted hover:bg-select"
             }
-            onClick={() => useTool(tool.id, model, onImport)}
+            onClick={() => pickTool(tool.id, model, onImport)}
           >
             {tool.icon}
           </button>
@@ -1448,7 +1446,7 @@ function needModel(onImport?: () => void) {
   onImport?.();
 }
 
-function useTool(tool: Tool, model: Model | null, onImport: () => void) {
+function pickTool(tool: Tool, model: Model | null, onImport: () => void) {
   if (!model && tool !== "select" && tool !== "pan") {
     needModel(onImport);
     return;
@@ -1686,15 +1684,4 @@ function flatten(nodes: TreeNode[]): TreeNode[] {
   };
   walk(nodes);
   return out;
-}
-
-function download(model: Model) {
-  const blob = new Blob([JSON.stringify(packModel(model))], { type: "application/json" });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = `${model.name.replace(/\s+/g, "-").toLowerCase()}.forma.json`;
-  link.click();
-  URL.revokeObjectURL(url);
-  pushLog("Saved project.");
 }

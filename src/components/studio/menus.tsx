@@ -111,14 +111,14 @@ export function closeDocument() {
   useStudio.setState((s) => ({ model: null, rev: s.rev + 1 }));
 }
 
-function idsOf(current: Model) {
+function idsOf() {
   return live.selection.length ? live.selection : live.selectedId ? [live.selectedId] : [];
 }
 
 export function deleteSelection() {
   const current = model();
   if (!current) return need();
-  const ids = idsOf(current);
+  const ids = idsOf();
   if (!ids.length) {
     live.status = "Nothing selected.";
     bump();
@@ -348,7 +348,7 @@ export function MenuBar({
   const [open, setOpen] = useState<string | null>(null);
   const [box, setBox] = useState<{ left: number; top: number } | null>(null);
   const [dialog, setDialog] = useState<DialogId>(null);
-  const [theme, setTheme] = useState<"light" | "dark">("light");
+  const [, setTheme] = useState<"light" | "dark">("light");
   const buttons = useRef<Record<string, HTMLButtonElement | null>>({});
   const rev = useStudio((s) => s.rev);
   useEffect(() => {
@@ -796,10 +796,10 @@ export function MenuBar({
         </div>
       ) : null}
       <span className="flex shrink-0 items-center gap-1 pr-1">
-        <button type="button" className={theme === "light" ? "h-8 bg-select px-2 text-sm" : "h-8 px-2 text-sm text-muted hover:bg-select"} onClick={() => chooseTheme("light", setTheme)}>
+        <button type="button" className={matchesPreset("light") ? "h-8 bg-select px-2 text-sm" : "h-8 px-2 text-sm text-muted hover:bg-select"} onClick={() => chooseTheme("light", setTheme)}>
           Light
         </button>
-        <button type="button" className={theme === "dark" ? "h-8 bg-select px-2 text-sm" : "h-8 px-2 text-sm text-muted hover:bg-select"} onClick={() => chooseTheme("dark", setTheme)}>
+        <button type="button" className={matchesPreset("dark") ? "h-8 bg-select px-2 text-sm" : "h-8 px-2 text-sm text-muted hover:bg-select"} onClick={() => chooseTheme("dark", setTheme)}>
           Dark
         </button>
         <button
@@ -966,6 +966,12 @@ function resetDefaults(setTheme: (theme: "light" | "dark") => void) {
   live.status = "Reset everything to the default colors, design, and layout. The open model was kept.";
   pushLog("[INFO] Reset to default.");
   bump();
+}
+
+function matchesPreset(id: "light" | "dark") {
+  const current = loadAppearance().colors;
+  const preset = presetById(id).appearance.colors;
+  return (Object.keys(preset) as (keyof Appearance["colors"])[]).every((key) => preset[key] === current[key]);
 }
 
 function chooseTheme(next: "light" | "dark", setTheme: (theme: "light" | "dark") => void) {

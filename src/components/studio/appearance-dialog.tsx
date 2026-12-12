@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   APPEARANCE_PRESETS,
   DESIGNS,
@@ -36,25 +36,44 @@ export function AppearanceDialog({ onClose }: { onClose: () => void }) {
   const [book, setBook] = useState(listThemes);
   const [name, setName] = useState("My theme");
   const [note, setNote] = useState("");
+  const pending = useRef<Appearance | null>(null);
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
-  function commit(next: Appearance, status: string) {
-    const warning = saveAppearance(next);
-    const stored = loadAppearance();
-    applyAppearance(stored);
-    live.showChecker = stored.canvas.mode === "checker";
-    live.status = warning || status;
-    if (warning) pushLog(`[INFO] ${warning}`);
-    setLook(stored);
-    setNote(warning || status);
-    bump();
+  function commit(next: Appearance, status = "") {
+    pending.current = next;
+    applyAppearance(next);
+    const checker = next.canvas.mode === "checker";
+    const checkerChanged = live.showChecker !== checker;
+    live.showChecker = checker;
+    setLook(next);
+    if (status) {
+      live.status = status;
+      setNote(status);
+    }
+    if (status || checkerChanged) bump();
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => {
+      const warning = saveAppearance(next);
+      if (!warning) return;
+      live.status = warning;
+      setNote(warning);
+      pushLog(`[INFO] ${warning}`);
+      bump();
+    }, 200);
+  }
+
+  function close() {
+    clearTimeout(timer.current);
+    if (pending.current) saveAppearance(pending.current);
+    onClose();
   }
 
   return (
-    <div className="fixed inset-0 z-[80] grid place-items-center bg-bg/70 p-4" onPointerDown={onClose}>
+    <div className="fixed inset-0 z-[80] grid place-items-center bg-bg/70 p-4" onPointerDown={close}>
       <div className="max-h-[86vh] w-full max-w-2xl overflow-auto border border-line bg-field p-4 shadow-sm" onPointerDown={(event) => event.stopPropagation()}>
         <div className="mb-3 flex items-center justify-between">
           <h2 className="text-xl font-semibold">Custom</h2>
-          <button type="button" className="h-10 px-3 text-base text-muted" onClick={onClose}>
+          <button type="button" className="h-10 px-3 text-base text-muted" onClick={close}>
             Close
           </button>
         </div>
@@ -153,10 +172,10 @@ export function AppearanceDialog({ onClose }: { onClose: () => void }) {
         </div>
         <h3 className="mb-1 font-medium">Opacity</h3>
         <div className="mb-3 space-y-1">
-          <Slider label="Menu bar" value={look.opacity.chrome} onChange={(value) => commit({ ...look, opacity: { ...look.opacity, chrome: value } }, "Menu bar opacity updated.")} />
-          <Slider label="Panels" value={look.opacity.panel} onChange={(value) => commit({ ...look, opacity: { ...look.opacity, panel: value } }, "Panel opacity updated.")} />
-          <Slider label="Fields" value={look.opacity.field} onChange={(value) => commit({ ...look, opacity: { ...look.opacity, field: value } }, "Field opacity updated.")} />
-          <Slider label="Canvas" value={look.opacity.canvas} onChange={(value) => commit({ ...look, opacity: { ...look.opacity, canvas: value } }, "Canvas opacity updated.")} />
+          <Slider label="Menu bar" min={0.15} value={look.opacity.chrome} onChange={(value) => commit({ ...look, opacity: { ...look.opacity, chrome: value } })} />
+          <Slider label="Panels" min={0.15} value={look.opacity.panel} onChange={(value) => commit({ ...look, opacity: { ...look.opacity, panel: value } })} />
+          <Slider label="Fields" min={0.15} value={look.opacity.field} onChange={(value) => commit({ ...look, opacity: { ...look.opacity, field: value } })} />
+          <Slider label="Canvas" min={0.15} value={look.opacity.canvas} onChange={(value) => commit({ ...look, opacity: { ...look.opacity, canvas: value } })} />
         </div>
         <h3 className="mb-1 font-medium">Designs</h3>
         <div className="mb-3 grid grid-cols-3 gap-1 sm:grid-cols-4">
@@ -193,7 +212,7 @@ export function AppearanceDialog({ onClose }: { onClose: () => void }) {
             </button>
           ))}
         </div>
-        <Slider label="Pattern size" value={(look.canvas.size - 8) / 56} minLabel={`${look.canvas.size}px`} onChange={(value) => commit({ ...look, canvas: { ...look.canvas, size: Math.round(8 + value * 56) } }, "Pattern size updated.")} />
+        <Slider label="Pattern size" value={(look.canvas.size - 8) / 56} minLabel={`${look.canvas.size}px`} onChange={(value) => commit({ ...look, canvas: { ...look.canvas, size: Math.round(8 + value * 56) } })} />
         <div className="mb-3 mt-2 flex flex-wrap items-center gap-2">
           <label className="h-8 cursor-pointer border border-line px-2 leading-8">
             Upload picture
@@ -226,8 +245,8 @@ export function AppearanceDialog({ onClose }: { onClose: () => void }) {
           </button>
         </div>
         <h3 className="mb-1 font-medium">Shape and type</h3>
-        <Slider label="Corner radius" value={look.radius / 12} minLabel={`${look.radius}px`} onChange={(value) => commit({ ...look, radius: Math.round(value * 12) }, "Corner radius updated.")} />
-        <Slider label="Type size" value={(look.fontSize - 11) / 7} minLabel={`${look.fontSize}px`} onChange={(value) => commit({ ...look, fontSize: Math.round(11 + value * 7) }, "Type size updated.")} />
+        <Slider label="Corner radius" value={look.radius / 12} minLabel={`${look.radius}px`} onChange={(value) => commit({ ...look, radius: Math.round(value * 12) })} />
+        <Slider label="Type size" value={(look.fontSize - 11) / 7} minLabel={`${look.fontSize}px`} onChange={(value) => commit({ ...look, fontSize: Math.round(11 + value * 7) })} />
         <button type="button" className="mt-3 h-8 border border-line px-2" onClick={() => commit(cloneAppearance(presetById("light").appearance), "Reset to Light.")}>
           Reset to Light
         </button>
@@ -253,7 +272,7 @@ function PresetGrid({ look, tone, onPick }: { look: Appearance; tone: "light" | 
   );
 }
 
-function Slider({ label, value, onChange, minLabel }: { label: string; value: number; onChange: (value: number) => void; minLabel?: string }) {
+function Slider({ label, value, onChange, minLabel, min = 0 }: { label: string; value: number; onChange: (value: number) => void; minLabel?: string; min?: number }) {
   const shown = minLabel ?? `${Math.round(value * 100)}%`;
   return (
     <label className="mb-1 block">
@@ -261,7 +280,7 @@ function Slider({ label, value, onChange, minLabel }: { label: string; value: nu
         {label}
         <span className="text-muted">{shown}</span>
       </span>
-      <input aria-label={label} type="range" min={0} max={1} step={0.01} value={Math.min(1, Math.max(0, value))} onChange={(event) => onChange(Number(event.target.value))} />
+      <input aria-label={label} type="range" min={min} max={1} step={0.01} value={Math.min(1, Math.max(min, value))} onChange={(event) => onChange(Number(event.target.value))} />
     </label>
   );
 }

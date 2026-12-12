@@ -305,7 +305,7 @@ function keyMouth(model: Model) {
     const smile = nudgeEnds(rest, -7, 1.16);
     putPoints(model.meshTracks, mesh.id, "ParamMouthOpenY", [0, 1], [rest, open]);
     putPoints(model.meshTracks, mesh.id, "ParamMouthForm", [-1, 0, 1], [frown, rest, smile]);
-    const round = open.map((p, i) => ({ x: averageX(rest) + (p.x - averageX(rest)) * 0.82, y: p.y }));
+    const round = open.map((p) => ({ x: averageX(rest) + (p.x - averageX(rest)) * 0.82, y: p.y }));
     const wide = open.map((p, i) => ({ x: averageX(rest) + (rest[i].x - averageX(rest)) * 1.35, y: rest[i].y + (p.y - rest[i].y) * 0.75 }));
     const sad = open.map((p, i) => ({ x: p.x, y: p.y + (rest[i].y >= averageY(rest) ? 5 : -1) }));
     pushCorner(model, mesh.id, ["ParamMouthOpenY", "ParamMouthForm"], [1, 0], cornerDelta(round, open, rest, rest));

@@ -47,6 +47,7 @@ export function startEngine(glCanvas: HTMLCanvasElement, uiCanvas: HTMLCanvasEle
   let last = performance.now();
   let fpsTick = 0;
   let uiTick = 0;
+  let uiSig = "";
   let drag: Drag | null = null;
   const trail: Vec2[] = [];
   let trailSeen = live.trailEpoch;
@@ -555,13 +556,14 @@ export function startEngine(glCanvas: HTMLCanvasElement, uiCanvas: HTMLCanvasEle
     if (model) {
       const renderValues = renderCopy();
       const extended = live.interp === "extended";
-      const preview = evaluate(model, renderValues, physicsAngles, extended);
       if (live.physicsOn) {
+        const preview = evaluate(model, renderValues, physicsAngles, extended);
         physicsAngles = stepPhysics(model, preview.poses, physics, dt, time, reduced, renderValues);
+        frame = evaluate(model, renderValues, physicsAngles, extended);
       } else {
         physicsAngles = {};
+        frame = evaluate(model, renderValues, {}, extended);
       }
-      frame = evaluate(model, renderValues, live.physicsOn ? physicsAngles : {}, extended);
       const showAll = live.showMesh || live.editLevel === 3 || live.tool === "mesh";
       const wires = showAll || live.editLevel >= 2 ? highlighted(model, live.selectedId) : new Set<string>();
       const solo = soloSet(model);
@@ -592,7 +594,11 @@ export function startEngine(glCanvas: HTMLCanvasElement, uiCanvas: HTMLCanvasEle
     uiTick += dt;
     if (uiTick > 0.09) {
       uiTick = 0;
-      bump();
+      const nextSig = uiSignature();
+      if (nextSig !== uiSig) {
+        uiSig = nextSig;
+        bump();
+      }
     }
     void frame;
     raf = requestAnimationFrame(loop);
@@ -668,6 +674,12 @@ export function startEngine(glCanvas: HTMLCanvasElement, uiCanvas: HTMLCanvasEle
       if (!model.parameters.some((param) => param.id === id)) continue;
       live.values[id] = value;
     }
+  }
+
+  function uiSignature() {
+    let hash = 0;
+    for (const id in live.values) hash = (Math.imul(hash, 33) + Math.round(live.values[id] * 100)) | 0;
+    return `${live.fps}|${live.zoomPct}|${live.playing ? 1 : 0}|${live.time.toFixed(2)}|${live.status}|${live.tool}|${live.workspace}|${live.selectedId ?? ""}|${live.showMesh ? 1 : 0}|${live.showChecker ? 1 : 0}|${hash}`;
   }
 
   function renderCopy() {

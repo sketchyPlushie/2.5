@@ -202,7 +202,7 @@ export async function parsePsd(buffer: ArrayBuffer): Promise<{ width: number; he
     while (cur.o + 12 <= extraEnd) {
       const blockSig = cur.ascii(4);
       const key = cur.ascii(4);
-      let len = cur.u32();
+      const len = cur.u32();
       if (blockSig !== "8BIM" && blockSig !== "8B64") {
         cur.o = extraEnd;
         break;

@@ -34,6 +34,18 @@ function lerpPts(a: Vec2[], b: Vec2[], t: number): Vec2[] {
   return a.map((p, i) => ({ x: p.x + (b[i].x - p.x) * t, y: p.y + (b[i].y - p.y) * t }));
 }
 
+const paramMaps = new WeakMap<Model["parameters"], Map<string, Model["parameters"][number]>>();
+
+function paramById(model: Model, id: string) {
+  const list = model.parameters;
+  let map = paramMaps.get(list);
+  if (!map || map.size !== list.length) {
+    map = new Map(list.map((param) => [param.id, param]));
+    paramMaps.set(list, map);
+  }
+  return map.get(id);
+}
+
 export function blendRotation(
   model: Model,
   values: Record<string, number>,
@@ -45,7 +57,7 @@ export function blendRotation(
   const tracks = model.rotTracks[deformerId] ?? [];
   for (const track of tracks) {
     if (track.paramId === excludeParamId || track.values.length === 0) continue;
-    const param = model.parameters.find((p) => p.id === track.paramId);
+    const param = paramById(model, track.paramId);
     if (!param) continue;
     const value = values[track.paramId] ?? param.defaultValue;
     const blended = sampleTrack(track.values, track.poses, value, lerpPose);
@@ -72,7 +84,7 @@ export function blendWarp(
   const tracks = model.warpTracks[warp.id] ?? [];
   for (const track of tracks) {
     if (track.paramId === excludeParamId || track.values.length === 0) continue;
-    const param = model.parameters.find((p) => p.id === track.paramId);
+    const param = paramById(model, track.paramId);
     if (!param) continue;
     const value = values[track.paramId] ?? param.defaultValue;
     const blended = sampleTrack(track.values, track.poses, value, mix);
@@ -156,11 +168,11 @@ export function evaluate(
 
   const verts = new Map<string, Vec2[]>();
   for (const mesh of model.meshes) {
-    let local = clonePoints(mesh.origin);
+    const local = clonePoints(mesh.origin);
     const tracks = model.meshTracks[mesh.id] ?? [];
     for (const track of tracks) {
       if (track.values.length === 0) continue;
-      const param = model.parameters.find((p) => p.id === track.paramId);
+      const param = paramById(model, track.paramId);
       if (!param) continue;
       const value = values[track.paramId] ?? param.defaultValue;
       const blended = sampleTrack(track.values, track.poses, value, mix);
@@ -313,7 +325,7 @@ export function stepPhysics(
 function mixedInput(model: Model, inputs: { paramId: string; weight: number }[], values: Record<string, number>) {
   let angle = 0;
   for (const item of inputs) {
-    const param = model.parameters.find((entry) => entry.id === item.paramId);
+    const param = paramById(model, item.paramId);
     const raw = values[item.paramId] ?? param?.defaultValue ?? 0;
     const span = param ? Math.max(1, (param.max - param.min) / 2) : 30;
     const norm = param ? (raw - param.defaultValue) / span : raw;
@@ -334,8 +346,8 @@ function applyGridCorners(model: Model, values: Record<string, number>, targetId
   }
   for (const list of groups.values()) {
     const [a, b] = list[0].params;
-    const pa = model.parameters.find((param) => param.id === a);
-    const pb = model.parameters.find((param) => param.id === b);
+    const pa = paramById(model, a);
+    const pb = paramById(model, b);
     if (!pa || !pb) continue;
     const va = values[a] ?? pa.defaultValue;
     const vb = values[b] ?? pb.defaultValue;

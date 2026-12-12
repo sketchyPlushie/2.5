@@ -54,6 +54,8 @@ type GpuMesh = {
   wireCount: number;
   pos: Float32Array;
   uv: Float32Array;
+  scratch: Float32Array;
+  wireScratch: Float32Array;
 };
 
 function compile(gl: WebGLRenderingContext, type: number, src: string) {
@@ -185,6 +187,8 @@ export class MeshRenderer {
         wireCount: lines.length,
         pos,
         uv,
+        scratch: new Float32Array(count * 4),
+        wireScratch: new Float32Array(lines.length * 2),
       });
     }
     this.signature = sig;
@@ -265,7 +269,7 @@ export class MeshRenderer {
     box: number[],
   ) {
     const gl = this.gl;
-    const interleaved = new Float32Array(verts.length * 4);
+    const interleaved = gpu.scratch.length === verts.length * 4 ? gpu.scratch : (gpu.scratch = new Float32Array(verts.length * 4));
     for (let i = 0; i < verts.length; i++) {
       interleaved[i * 4] = verts[i].x;
       interleaved[i * 4 + 1] = verts[i].y;
@@ -306,7 +310,7 @@ export class MeshRenderer {
 
   private wire(mesh: Model["meshes"][number], gpu: GpuMesh, verts: { x: number; y: number }[], selected: boolean) {
     const gl = this.gl;
-    const lineData = new Float32Array(gpu.wireCount * 2);
+    const lineData = gpu.wireScratch.length === gpu.wireCount * 2 ? gpu.wireScratch : (gpu.wireScratch = new Float32Array(gpu.wireCount * 2));
     const idx = mesh.indices;
     let cursor = 0;
     for (let t = 0; t < idx.length; t += 3) {
