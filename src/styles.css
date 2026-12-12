@@ -19,7 +19,7 @@
 
 @layer base {
   html {
-    font-size: 16px;
+    font-size: 12px;
   }
 
   html[data-theme="dark"] {

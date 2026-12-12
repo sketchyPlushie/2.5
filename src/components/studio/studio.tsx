@@ -14,6 +14,7 @@ import {
   RotateCw,
   Search,
   Spline,
+  Trash2,
   Unlock,
   Wind,
 } from "lucide-react";
@@ -141,7 +142,7 @@ export function Studio() {
   return (
     <div data-rev={rev} className="flex h-dvh flex-col overflow-hidden bg-bg text-fg select-none">
       <MenuBar model={model} onImport={() => fileRef.current?.click()} onDialog={setDialog} />
-      <ToolBar onFit={() => engine.current?.fit()} />
+      <ToolBar onFit={() => engine.current?.fit()} onImport={() => fileRef.current?.click()} />
       <div className="flex min-h-0 min-w-0 flex-1 flex-col lg:flex-row">
         <LeftDock model={model} tree={tree} />
         <MidDock model={model} />
@@ -212,7 +213,7 @@ function MenuBar({
       items: [
         { label: "Import layers…", run: onImport },
         { label: "Texture Atlas Edit…", run: () => onDialog("atlas") },
-        { label: "Save project", run: () => model && download(model) },
+        { label: "Save project", run: () => (model ? download(model) : needModel(onImport)) },
         { label: "Close model", run: closeModel },
       ],
     },
@@ -220,8 +221,8 @@ function MenuBar({
       id: "edit",
       label: "Edit",
       items: [
-        { label: "Reset parameters", run: resetPose },
-        { label: "Clear keys on armed parameter", run: () => model && clearArmed(model) },
+        { label: "Reset parameters", run: () => (model ? resetPose() : needModel(onImport)) },
+        { label: "Clear keys on armed parameter", run: () => (model ? clearArmed(model) : needModel(onImport)) },
       ],
     },
     {
@@ -241,8 +242,8 @@ function MenuBar({
         { label: "Edit level 1 — object", run: () => setLevel(1) },
         { label: "Edit level 2 — deformer", run: () => setLevel(2) },
         { label: "Edit level 3 — vertex", run: () => setLevel(3) },
-        { label: "Add rotation deformer", run: () => model && addDeformer("rotate", model) },
-        { label: "Add warp deformer", run: () => model && addDeformer("warp", model) },
+        { label: "Add rotation deformer", run: () => (model ? addDeformer("rotate", model) : needModel(onImport)) },
+        { label: "Add warp deformer", run: () => (model ? addDeformer("warp", model) : needModel(onImport)) },
         { label: "Physics settings…", run: () => onDialog("physics") },
       ],
     },
@@ -335,17 +336,22 @@ function MenuBar({
   );
 }
 
-function ToolBar({ onFit }: { onFit: () => void }) {
+function ToolBar({ onFit, onImport }: { onFit: () => void; onImport: () => void }) {
   const model = useStudio((s) => s.model);
   return (
     <div className="flex min-h-14 shrink-0 items-center gap-2 overflow-x-auto border-b border-line bg-chrome px-2">
       <select
         aria-label="Model"
         className="h-10 max-w-44 shrink-0 rounded-sm border border-line bg-field px-2 text-base"
-        value={model?.name ?? ""}
-        onChange={() => undefined}
+        value="current"
+        onChange={(event) => {
+          if (event.target.value === "import") onImport();
+          else if (event.target.value === "close") closeModel();
+        }}
       >
-        <option value={model?.name ?? ""}>{model?.name ?? "No model"}</option>
+        <option value="current">{model?.name ?? "No model"}</option>
+        <option value="import">Import layers…</option>
+        <option value="close">Close model</option>
       </select>
       <select
         aria-label="Workspace"
@@ -386,7 +392,7 @@ function ToolBar({ onFit }: { onFit: () => void }) {
                 ? "grid size-11 place-items-center rounded-sm bg-select text-fg"
                 : "grid size-11 place-items-center rounded-sm text-muted hover:bg-select"
             }
-            onClick={() => setTool(tool.id)}
+            onClick={() => useTool(tool.id, model, onImport)}
           >
             {tool.icon}
           </button>
@@ -505,6 +511,7 @@ function CanvasStage({
           className={live.showChecker ? "stage-checker size-4 shrink-0 border border-fg" : "size-4 shrink-0 border border-line bg-field"}
           onClick={() => {
             live.showChecker = !live.showChecker;
+            live.status = live.showChecker ? "Checker on." : "Checker off.";
             bump();
           }}
         />
@@ -534,12 +541,14 @@ function CanvasStage({
           className="grid size-8 place-items-center text-muted"
           onClick={() => {
             live.showMesh = !live.showMesh;
+            live.status = live.showMesh ? "Mesh wires on." : "Mesh wires off.";
             bump();
           }}
         >
           <Grid3x3 className="size-5" />
         </button>
-        <span className="ml-auto shrink-0 text-base text-muted">{live.fps} fps</span>
+        <span className="min-w-0 flex-1 truncate text-base text-muted">{live.status}</span>
+        <span className="shrink-0 text-base text-muted">{live.fps} fps</span>
       </footer>
     </section>
   );
@@ -585,9 +594,8 @@ function MobileDock({ model, tree }: { model: Model | null; tree: TreeNode[] }) 
 
 function PartList({ model, tree }: { model: Model | null; tree: TreeNode[] }) {
   const [query, setQuery] = useState("");
-  if (!model) return <Empty label="No model" />;
   const q = query.trim().toLowerCase();
-  const rows = q ? flatten(tree).filter((node) => node.name.toLowerCase().includes(q)) : tree;
+  const rows = !model ? [] : q ? flatten(tree).filter((node) => node.name.toLowerCase().includes(q)) : tree;
   return (
     <div className="flex min-h-0 flex-1 flex-col bg-field">
       <div className="flex items-center gap-1 border-b border-line px-2 py-1">
@@ -601,37 +609,61 @@ function PartList({ model, tree }: { model: Model | null; tree: TreeNode[] }) {
         />
       </div>
       <div className="flex items-center gap-0.5 border-b border-line px-1">
-        <Tiny label="Show or hide all" onClick={() => toggleAll(model)}>
+        <Tiny label="Show or hide all" onClick={() => (model ? toggleAll(model) : needModel())}>
           <Eye className="size-5" />
         </Tiny>
-        <Tiny label="Lock selection" onClick={() => toggleLock(live.selectedId)}>
+        <Tiny label="Lock selection" onClick={() => (model ? toggleLock(live.selectedId) : needModel())}>
           {live.selectedId && live.locked[live.selectedId] ? <Lock className="size-5" /> : <Unlock className="size-5" />}
         </Tiny>
-        <Tiny label="Add rotation" onClick={() => addDeformer("rotate", model)}>
+        <Tiny label="Move forward" onClick={() => (model ? nudgeSelected(model, 1) : needModel())}>
+          <ChevronUp className="size-5" />
+        </Tiny>
+        <Tiny label="Move back" onClick={() => (model ? nudgeSelected(model, -1) : needModel())}>
+          <ChevronDown className="size-5" />
+        </Tiny>
+        <Tiny label="Add rotation" onClick={() => (model ? addDeformer("rotate", model) : needModel())}>
           <RotateCw className="size-5" />
         </Tiny>
-        <Tiny label="Add warp" onClick={() => addDeformer("warp", model)}>
+        <Tiny label="Add warp" onClick={() => (model ? addDeformer("warp", model) : needModel())}>
           <Spline className="size-5" />
         </Tiny>
-        <Tiny label="Add pendulum" onClick={() => attachPhysics(model)}>
+        <Tiny label="Add pendulum" onClick={() => (model ? attachPhysics(model) : needModel())}>
           <Wind className="size-5" />
         </Tiny>
       </div>
       <div className="min-h-0 flex-1 overflow-auto py-1">
-        {q
-          ? rows.map((node) => <TreeRow key={node.id} node={{ ...node, children: [] }} depth={0} model={model} />)
-          : tree.map((node) => <TreeRow key={node.id} node={node} depth={0} model={model} />)}
+        {!model ? (
+          <Empty label="No model" />
+        ) : rows.length === 0 ? (
+          <Empty label={q ? "No matches" : "No parts"} />
+        ) : q ? (
+          rows.map((node) => <TreeRow key={node.id} node={{ ...node, children: [] }} depth={0} model={model} />)
+        ) : (
+          tree.map((node) => <TreeRow key={node.id} node={node} depth={0} model={model} />)
+        )}
       </div>
     </div>
   );
 }
 
 function DeformerList({ model, tree }: { model: Model | null; tree: TreeNode[] }) {
-  if (!model) return <Empty label="No deformers" />;
-  const only = pruneMeshes(tree);
+  const only = model ? pruneMeshes(tree) : [];
   return (
-    <div className="min-h-0 flex-1 overflow-auto bg-field py-1">
-      {only.length === 0 ? <Empty label="No deformers" /> : only.map((node) => <TreeRow key={node.id} node={node} depth={0} model={model} />)}
+    <div className="flex min-h-0 flex-1 flex-col bg-field">
+      <div className="flex items-center gap-0.5 border-b border-line px-1">
+        <Tiny label="Show or hide selection" onClick={() => (model ? toggleSelectedVisible(model) : needModel())}>
+          <Eye className="size-5" />
+        </Tiny>
+        <Tiny label="Lock selection" onClick={() => (model ? toggleLock(live.selectedId) : needModel())}>
+          {live.selectedId && live.locked[live.selectedId] ? <Lock className="size-5" /> : <Unlock className="size-5" />}
+        </Tiny>
+        <Tiny label="Delete selection" onClick={() => (model ? deleteSelected(model) : needModel())}>
+          <Trash2 className="size-5" />
+        </Tiny>
+      </div>
+      <div className="min-h-0 flex-1 overflow-auto py-1">
+        {!model || only.length === 0 ? <Empty label="No deformers" /> : only.map((node) => <TreeRow key={node.id} node={node} depth={0} model={model} />)}
+      </div>
     </div>
   );
 }
@@ -698,7 +730,7 @@ function ToolDetails({ model }: { model: Model | null }) {
     <div className="space-y-3 px-3 py-2 text-base">
       <div>
         <p className="font-medium capitalize">{live.tool === "key" ? "Keyform" : live.tool}</p>
-        <p className="mt-1 text-muted">{TOOL_COPY[live.tool]}</p>
+        <p className="mt-1 text-muted">{live.status}</p>
       </div>
       <p className="text-muted">
         Edit level {live.editLevel}: {live.editLevel === 1 ? "objects only" : live.editLevel === 2 ? "deformer handles" : "mesh wires"}.
@@ -1459,6 +1491,93 @@ function packSheets(model: Model) {
   });
 }
 
+function needModel(onImport?: () => void) {
+  live.status = "Import a PSD or a stack of images first.";
+  pushLog(live.status);
+  bump();
+  onImport?.();
+}
+
+function useTool(tool: Tool, model: Model | null, onImport: () => void) {
+  if (tool === "mesh") {
+    live.showMesh = !live.showMesh;
+    setTool("mesh");
+    live.status = live.showMesh ? "Mesh wires on." : "Mesh wires off.";
+    bump();
+    return;
+  }
+  if (!model && (tool === "rotate" || tool === "warp" || tool === "key")) {
+    needModel(onImport);
+    return;
+  }
+  if (tool === "rotate" && model) {
+    addDeformer("rotate", model);
+    return;
+  }
+  if (tool === "warp" && model) {
+    addDeformer("warp", model);
+    return;
+  }
+  if (tool === "key" && model) {
+    if (!live.armedParamId) live.armedParamId = model.parameters[0]?.id ?? null;
+    setTool("key");
+    live.status = live.armedParamId ? "Keyform tool. Drag a deformer to store this parameter." : "Add a parameter before keying.";
+    bump();
+    return;
+  }
+  setTool(tool);
+}
+
+function nudgeSelected(model: Model, dir: number) {
+  const mesh = model.meshes.find((item) => item.id === live.selectedId);
+  if (!mesh) {
+    live.status = "Select an art mesh to change draw order.";
+    bump();
+    return;
+  }
+  nudge(model, mesh.id, dir);
+  live.status = dir > 0 ? `${mesh.name} moved forward.` : `${mesh.name} moved back.`;
+  bump();
+}
+
+function toggleSelectedVisible(model: Model) {
+  if (!live.selectedId) {
+    live.status = "Select a part to show or hide.";
+    bump();
+    return;
+  }
+  const mesh = model.meshes.find((item) => item.id === live.selectedId);
+  const visible = mesh ? mesh.visible : branchVisible(model, live.selectedId);
+  paintBranch(model, live.selectedId, !visible);
+  live.status = visible ? "Hidden." : "Shown.";
+  bump();
+}
+
+function deleteSelected(model: Model) {
+  const id = live.selectedId;
+  if (!id) {
+    live.status = "Select a part or deformer to delete.";
+    bump();
+    return;
+  }
+  const deformer = model.deformers.find((item) => item.id === id);
+  const mesh = model.meshes.find((item) => item.id === id);
+  const parentId = deformer?.parentId ?? mesh?.parentId ?? null;
+  for (const item of model.deformers) if (item.parentId === id) item.parentId = parentId;
+  for (const item of model.meshes) if (item.parentId === id) item.parentId = parentId;
+  model.deformers = model.deformers.filter((item) => item.id !== id);
+  model.meshes = model.meshes.filter((item) => item.id !== id);
+  model.physics = model.physics.filter((item) => item.targetId !== id);
+  delete model.rotTracks[id];
+  delete model.warpTracks[id];
+  delete model.meshTracks[id];
+  delete model.images[id];
+  live.selectedId = null;
+  live.status = `Deleted ${deformer?.name ?? mesh?.name ?? "selection"}.`;
+  pushLog(live.status);
+  bump();
+}
+
 function setWorkspace(workspace: Workspace) {
   live.workspace = workspace;
   live.follow = workspace === "animation";
@@ -1569,8 +1688,13 @@ function toggleAll(model: Model) {
 }
 
 function toggleLock(id: string | null) {
-  if (!id) return;
+  if (!id) {
+    live.status = "Select a part to lock.";
+    bump();
+    return;
+  }
   live.locked[id] = !live.locked[id];
+  live.status = live.locked[id] ? "Locked." : "Unlocked.";
   bump();
 }
 

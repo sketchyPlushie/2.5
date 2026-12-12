@@ -9,7 +9,8 @@ type Drag =
   | { kind: "angle"; id: string }
   | { kind: "move"; id: string }
   | { kind: "pivot"; id: string }
-  | { kind: "warp"; id: string; index: number };
+  | { kind: "warp"; id: string; index: number }
+  | { kind: "select"; id: string };
 
 export function startEngine(glCanvas: HTMLCanvasElement, uiCanvas: HTMLCanvasElement) {
   const renderer = new MeshRenderer(glCanvas);
@@ -183,15 +184,14 @@ export function startEngine(glCanvas: HTMLCanvasElement, uiCanvas: HTMLCanvasEle
     const meshId = hitMesh(frame, model, world);
     if (meshId && !live.locked[meshId]) {
       live.selectedId = meshId;
-      bump();
-      return null;
+      return { kind: "select", id: meshId };
     }
     return null;
   };
 
   const applyDrag = (model: Model, frame: Frame, world: Vec2) => {
     const active = drag;
-    if (!active || active.kind === "pan" || !live.armedParamId) return;
+    if (!active || active.kind === "pan" || active.kind === "select" || !live.armedParamId) return;
     const value = live.values[live.armedParamId];
     if (active.kind === "warp") {
       const warp = model.deformers.find((item) => item.id === active.id);
@@ -425,7 +425,19 @@ export function startEngine(glCanvas: HTMLCanvasElement, uiCanvas: HTMLCanvasEle
       }
       if (event.button === 0) {
         const hit = pick(model, frame, world, glCanvas.width);
-        drag = canKey && hit ? hit : { kind: "pan", sx, sy, cx: camera.x, cy: camera.y };
+        if (hit?.kind === "select") {
+          const mesh = model.meshes.find((item) => item.id === hit.id);
+          live.status = mesh ? `Selected ${mesh.name}.` : "Selected.";
+          drag = null;
+        } else if (canKey && hit) {
+          drag = hit;
+        } else if (live.tool === "select") {
+          live.selectedId = null;
+          live.status = "Nothing under the pointer.";
+          drag = null;
+        } else {
+          drag = null;
+        }
         bump();
       }
     } else if (event.type === "pointermove") {
