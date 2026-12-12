@@ -178,6 +178,13 @@ export function Studio() {
   );
 }
 
+function chooseTheme(next: "light" | "dark", setTheme: (theme: "light" | "dark") => void) {
+  document.documentElement.dataset.theme = next;
+  localStorage.setItem("forma-theme", next);
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", next === "dark" ? "#1c1c1c" : "#e8e8e8");
+  setTheme(next);
+}
+
 function MenuBar({
   model,
   onImport,
@@ -188,6 +195,10 @@ function MenuBar({
   onDialog: (dialog: "help" | "physics" | "atlas") => void;
 }) {
   const [open, setOpen] = useState<string | null>(null);
+  const [theme, setTheme] = useState<"light" | "dark">("light");
+  useEffect(() => {
+    setTheme(document.documentElement.dataset.theme === "dark" ? "dark" : "light");
+  }, []);
   useEffect(() => {
     const close = () => setOpen(null);
     window.addEventListener("pointerdown", close);
@@ -301,7 +312,25 @@ function MenuBar({
       <button type="button" className="h-10 shrink-0 px-3 text-base hover:bg-select" onClick={() => onDialog("help")}>
         Help
       </button>
-      <span className="ml-auto shrink-0 px-3 text-base text-muted">Free</span>
+      <span className="ml-auto flex shrink-0 items-center gap-1 pr-1">
+        <button
+          type="button"
+          aria-pressed={theme === "light"}
+          className={theme === "light" ? "h-8 bg-select px-2 text-sm" : "h-8 px-2 text-sm text-muted hover:bg-select"}
+          onClick={() => chooseTheme("light", setTheme)}
+        >
+          Light
+        </button>
+        <button
+          type="button"
+          aria-pressed={theme === "dark"}
+          className={theme === "dark" ? "h-8 bg-select px-2 text-sm" : "h-8 px-2 text-sm text-muted hover:bg-select"}
+          onClick={() => chooseTheme("dark", setTheme)}
+        >
+          Dark
+        </button>
+        <span className="px-2 text-sm text-muted">Free</span>
+      </span>
     </header>
   );
 }

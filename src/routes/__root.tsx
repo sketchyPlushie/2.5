@@ -16,7 +16,7 @@ export const Route = createRootRoute({
         content:
           "Planar mesh editor. Art meshes, rotation and warp deformers, keyform interpolation, and pendulum physics — a drawing, not a 3D scene.",
       },
-      { name: "theme-color", content: "#2a1018" },
+      { name: "theme-color", content: "#e8e8e8" },
     ],
     links: [
       { rel: "icon", type: "image/svg+xml", href: "/favicon.svg" },
@@ -33,6 +33,12 @@ export const Route = createRootRoute({
     <html lang="en" suppressHydrationWarning>
       <head>
         <HeadContent />
+        <script
+          dangerouslySetInnerHTML={{
+            __html:
+              "try{var t=localStorage.getItem('forma-theme');if(t==='dark'){document.documentElement.dataset.theme='dark';var m=document.querySelector('meta[name=theme-color]');if(m)m.setAttribute('content','#1c1c1c')}}catch(e){}",
+          }}
+        />
       </head>
       <body>
         <PreviewHostBridge />

@@ -232,8 +232,8 @@ export class MeshRenderer {
         gl.vertexAttrib2f(this.uvLoc, 0, 0);
         gl.disableVertexAttribArray(this.uvLoc);
         gl.uniform1f(this.useTexLoc, 0);
-        if (selected.has(mesh.id)) gl.uniform4f(this.tintLoc, 1, 0.3, 0.55, 0.95);
-        else gl.uniform4f(this.tintLoc, 0.85, 0.45, 0.6, 0.55);
+        if (selected.has(mesh.id)) gl.uniform4f(this.tintLoc, 0.18, 0.43, 0.66, 0.95);
+        else gl.uniform4f(this.tintLoc, 0.35, 0.45, 0.55, 0.55);
         gl.uniform1f(this.opacityLoc, 1);
         gl.drawArrays(gl.LINES, 0, gpu.wireCount);
       }

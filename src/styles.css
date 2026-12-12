@@ -1,24 +1,40 @@
 @import "tailwindcss";
 
 @theme {
-  --color-bg: #2a1018;
-  --color-chrome: #3d1724;
-  --color-panel: #34141f;
-  --color-field: #241018;
-  --color-canvas: #5a2a3c;
-  --color-line: #7a3a52;
-  --color-fg: #ffe8f1;
-  --color-muted: #f0b3c6;
-  --color-accent: #ff4d8d;
-  --color-accent-soft: #6a2744;
-  --color-select: #7c3050;
+  --color-bg: #e8e8e8;
+  --color-chrome: #f3f3f3;
+  --color-panel: #f7f7f7;
+  --color-field: #ffffff;
+  --color-canvas: #d9d9d9;
+  --color-line: #c8c8c8;
+  --color-fg: #2a2a2a;
+  --color-muted: #5c5c5c;
+  --color-accent: #2f6ea8;
+  --color-accent-soft: #e4eef8;
+  --color-select: #dcdcdc;
+  --color-checker: #cfcfcf;
   --font-sans: "Source Sans 3", "Segoe UI", ui-sans-serif, system-ui, sans-serif;
   --radius: 2px;
 }
 
 @layer base {
   html {
-    font-size: 18px;
+    font-size: 16px;
+  }
+
+  html[data-theme="dark"] {
+    --color-bg: #1c1c1c;
+    --color-chrome: #2a2a2a;
+    --color-panel: #242424;
+    --color-field: #1a1a1a;
+    --color-canvas: #3a3a3a;
+    --color-line: #4a4a4a;
+    --color-fg: #f2f2f2;
+    --color-muted: #a8a8a8;
+    --color-accent: #7eb6e6;
+    --color-accent-soft: #24384c;
+    --color-select: #3a3a3a;
+    --color-checker: #2e2e2e;
   }
 
   html,
@@ -36,7 +52,7 @@
 
   input[type="range"] {
     appearance: none;
-    height: 0.28rem;
+    height: 0.22rem;
     width: 100%;
     border-radius: 999px;
     background: var(--color-line);
@@ -45,16 +61,16 @@
 
   input[type="range"]::-webkit-slider-thumb {
     appearance: none;
-    height: 0.9rem;
-    width: 0.9rem;
+    height: 0.75rem;
+    width: 0.75rem;
     border-radius: 999px;
     background: var(--color-accent);
     border: 0;
   }
 
   input[type="range"]::-moz-range-thumb {
-    height: 0.9rem;
-    width: 0.9rem;
+    height: 0.75rem;
+    width: 0.75rem;
     border-radius: 999px;
     background: var(--color-accent);
     border: 0;
@@ -65,10 +81,10 @@
   .stage-checker {
     background-color: var(--color-canvas);
     background-image:
-      linear-gradient(45deg, #4a2030 25%, transparent 25%),
-      linear-gradient(-45deg, #4a2030 25%, transparent 25%),
-      linear-gradient(45deg, transparent 75%, #4a2030 75%),
-      linear-gradient(-45deg, transparent 75%, #4a2030 75%);
+      linear-gradient(45deg, var(--color-checker) 25%, transparent 25%),
+      linear-gradient(-45deg, var(--color-checker) 25%, transparent 25%),
+      linear-gradient(45deg, transparent 75%, var(--color-checker) 75%),
+      linear-gradient(-45deg, transparent 75%, var(--color-checker) 75%);
     background-size: 16px 16px;
     background-position:
       0 0,

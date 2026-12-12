@@ -103,7 +103,7 @@ export function startEngine(glCanvas: HTMLCanvasElement, uiCanvas: HTMLCanvasEle
       if (!pivot || !handle) return;
       const a = screenOf(pivot, w, h);
       const b = screenOf(handle, w, h);
-      ctx.strokeStyle = "#ff4d8d";
+      ctx.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue("--color-accent").trim() || "#2f6ea8";
       ctx.fillStyle = "#ffffff";
       ctx.beginPath();
       ctx.moveTo(a.x, a.y);
@@ -121,7 +121,7 @@ export function startEngine(glCanvas: HTMLCanvasElement, uiCanvas: HTMLCanvasEle
     if (deformer?.kind === "warp") {
       const pts = frame.warpWorld.get(deformer.id) ?? [];
       ctx.fillStyle = "#ffffff";
-      ctx.strokeStyle = "#ff4d8d";
+      ctx.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue("--color-accent").trim() || "#2f6ea8";
       const stride = deformer.cols + 1;
       ctx.beginPath();
       for (let j = 0; j <= deformer.rows; j++) {
