@@ -76,21 +76,104 @@ function paint(base: Appearance, colors: Partial<Appearance["colors"]>): Appeara
   return { ...base, colors: { ...base.colors, ...colors } };
 }
 
-export const APPEARANCE_PRESETS: { id: string; label: string; appearance: Appearance }[] = [
-  { id: "light", label: "Light", appearance: LIGHT },
-  { id: "dark", label: "Dark", appearance: DARK },
-  { id: "rose", label: "Rose", appearance: paint(LIGHT, { bg: "#ffe4ef", chrome: "#fff0f6", panel: "#fff7fb", field: "#ffffff", canvas: "#ffd0e4", checker: "#f7b8d4", line: "#f0b4ce", fg: "#5a2040", muted: "#9a5070", accent: "#e23b80", accentSoft: "#ffd0e4", select: "#ffd6e6" }) },
-  { id: "coral", label: "Coral", appearance: paint(LIGHT, { bg: "#ffe8dc", chrome: "#fff3ec", panel: "#fff8f4", field: "#ffffff", canvas: "#ffd4c2", checker: "#f5c2ad", line: "#f0c0aa", fg: "#5c2a1a", muted: "#a06850", accent: "#ef6a3c", accentSoft: "#ffd8c8", select: "#ffd8c8" }) },
-  { id: "gold", label: "Gold", appearance: paint(LIGHT, { bg: "#fff3cc", chrome: "#fff8e4", panel: "#fffbeb", field: "#ffffff", canvas: "#ffe7a3", checker: "#f5d98a", line: "#ead08a", fg: "#4a3808", muted: "#8a7030", accent: "#e0a000", accentSoft: "#ffe9b0", select: "#ffe3a0" }) },
-  { id: "lime", label: "Lime", appearance: paint(LIGHT, { bg: "#e7f8c8", chrome: "#f3fce4", panel: "#f8feef", field: "#ffffff", canvas: "#d4f09a", checker: "#c4e484", line: "#c6e08a", fg: "#2a4a10", muted: "#5a7830", accent: "#6aaa18", accentSoft: "#e0f6b8", select: "#d8f0a8" }) },
-  { id: "mint", label: "Mint", appearance: paint(LIGHT, { bg: "#d8f8ee", chrome: "#eafaf4", panel: "#f4fdf9", field: "#ffffff", canvas: "#b8f0dc", checker: "#a4e6cc", line: "#b0e4d0", fg: "#0e3d32", muted: "#3d7a68", accent: "#12a07a", accentSoft: "#c8f6e6", select: "#c4f0e0" }) },
-  { id: "sky", label: "Sky", appearance: paint(LIGHT, { bg: "#d9f0ff", chrome: "#eaf7ff", panel: "#f4fbff", field: "#ffffff", canvas: "#bfe4ff", checker: "#aad8f8", line: "#b5d8f0", fg: "#12324a", muted: "#4a7090", accent: "#1a8ad4", accentSoft: "#cceaff", select: "#c8e6ff" }) },
-  { id: "cherry", label: "Cherry", appearance: paint(DARK, { bg: "#2a1016", chrome: "#3a1620", panel: "#32141c", field: "#220c12", canvas: "#4a2030", checker: "#3a1824", line: "#6a3044", fg: "#ffe8ee", muted: "#e0a0b4", accent: "#ff4d7a", accentSoft: "#4a2030", select: "#4a2430" }) },
-  { id: "violet", label: "Violet", appearance: paint(DARK, { bg: "#1c1430", chrome: "#2a1e44", panel: "#241838", field: "#160f28", canvas: "#3a2860", checker: "#2c1e48", line: "#54407a", fg: "#f3eaff", muted: "#c4b0e0", accent: "#b07aff", accentSoft: "#322050", select: "#3a2858" }) },
-  { id: "ocean", label: "Ocean", appearance: paint(DARK, { bg: "#06202a", chrome: "#0c3040", panel: "#0a2834", field: "#061820", canvas: "#124050", checker: "#0c303c", line: "#1e6070", fg: "#e4f8ff", muted: "#8ec8d8", accent: "#2ec8e0", accentSoft: "#0e4050", select: "#145060" }) },
-  { id: "magenta", label: "Magenta", appearance: paint(DARK, { bg: "#280818", chrome: "#3a1024", panel: "#320c1e", field: "#1c0610", canvas: "#501030", checker: "#3c0c24", line: "#702048", fg: "#ffe6f4", muted: "#e8a0c8", accent: "#ff4db8", accentSoft: "#4a1030", select: "#4a1834" }) },
-  { id: "ember", label: "Ember", appearance: paint(DARK, { bg: "#2a1208", chrome: "#3c1c0c", panel: "#34180a", field: "#220e06", canvas: "#5a3014", checker: "#402010", line: "#7a4820", fg: "#fff0e0", muted: "#e8c0a0", accent: "#ff8a2a", accentSoft: "#4a2810", select: "#4a2c14" }) },
-  { id: "indigo", label: "Indigo", appearance: paint(DARK, { bg: "#12102a", chrome: "#1c1840", panel: "#181434", field: "#0e0c20", canvas: "#28245a", checker: "#1c1844", line: "#3c3878", fg: "#eceaff", muted: "#b0ace0", accent: "#7a8cff", accentSoft: "#242058", select: "#2a2860" }) },
+function mix(a: string, b: string, t: number) {
+  const left = rgb(a);
+  const right = rgb(b);
+  return hex(left.map((channel, index) => channel + (right[index] - channel) * t) as [number, number, number]);
+}
+
+function rgb(hex: string): [number, number, number] {
+  const n = Number.parseInt(hex.slice(1), 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+
+function hex([r, g, b]: [number, number, number]) {
+  const channel = (value: number) => Math.max(0, Math.min(255, Math.round(value))).toString(16).padStart(2, "0");
+  return `#${channel(r)}${channel(g)}${channel(b)}`;
+}
+
+function lighter(id: string, label: string, accent: string, wash: string): ThemePreset {
+  return {
+    id,
+    label,
+    tone: "light",
+    appearance: paint(LIGHT, {
+      bg: mix(wash, "#ffffff", 0.28),
+      chrome: mix(wash, "#ffffff", 0.5),
+      panel: mix(wash, "#ffffff", 0.68),
+      field: "#ffffff",
+      canvas: mix(wash, "#ffffff", 0.08),
+      checker: mix(wash, "#000000", 0.08),
+      line: mix(wash, "#000000", 0.1),
+      fg: mix("#1c140e", wash, 0.16),
+      muted: mix("#5c4636", wash, 0.28),
+      accent,
+      accentSoft: mix(wash, "#ffffff", 0.42),
+      select: mix(wash, "#ffffff", 0.22),
+    }),
+  };
+}
+
+function darker(id: string, label: string, accent: string, wash: string): ThemePreset {
+  return {
+    id,
+    label,
+    tone: "dark",
+    appearance: paint(DARK, {
+      bg: mix(wash, "#000000", 0.42),
+      chrome: mix(wash, "#000000", 0.22),
+      panel: mix(wash, "#000000", 0.3),
+      field: mix(wash, "#000000", 0.5),
+      canvas: wash,
+      checker: mix(wash, "#000000", 0.22),
+      line: mix(wash, "#ffffff", 0.16),
+      fg: mix("#fff8f2", wash, 0.08),
+      muted: mix(accent, "#ffffff", 0.28),
+      accent,
+      accentSoft: mix(wash, "#000000", 0.25),
+      select: mix(wash, "#ffffff", 0.1),
+    }),
+  };
+}
+
+export type ThemePreset = { id: string; label: string; tone: "light" | "dark"; appearance: Appearance };
+
+export const APPEARANCE_PRESETS: ThemePreset[] = [
+  { id: "light", label: "Light", tone: "light", appearance: LIGHT },
+  lighter("blush", "Blush", "#ff7aaa", "#ffe4f2"),
+  lighter("rose", "Rose", "#e23b80", "#ffd0e4"),
+  lighter("peach", "Peach", "#f08a3a", "#ffe0cc"),
+  lighter("coral", "Coral", "#ef6a3c", "#ffd4c2"),
+  lighter("honey", "Honey", "#e0b020", "#fff0c4"),
+  lighter("gold", "Gold", "#d09000", "#ffe7a3"),
+  lighter("sprout", "Sprout", "#7cbc28", "#e4f8c0"),
+  lighter("lime", "Lime", "#5a9a10", "#d4f09a"),
+  lighter("foam", "Foam", "#3ec8a0", "#d8fff2"),
+  lighter("mint", "Mint", "#0e9a72", "#b8f0dc"),
+  lighter("ice", "Ice", "#4aa8e8", "#e4f4ff"),
+  lighter("sky", "Sky", "#1a8ad4", "#bfe4ff"),
+  lighter("aqua", "Aqua", "#1498b4", "#c8f6ff"),
+  lighter("lavender", "Lavender", "#b08ae0", "#f0e6ff"),
+  lighter("lilac", "Lilac", "#8a5ad4", "#e4d4ff"),
+  lighter("sand", "Sand", "#c48448", "#f3e2c8"),
+  { id: "dark", label: "Dark", tone: "dark", appearance: DARK },
+  darker("wine", "Wine", "#ff6a9a", "#3a1020"),
+  darker("cherry", "Cherry", "#ff4d7a", "#4a2030"),
+  darker("fuchsia", "Fuchsia", "#ff78d0", "#401028"),
+  darker("magenta", "Magenta", "#ff4db8", "#501030"),
+  darker("copper", "Copper", "#ff9a55", "#4a2414"),
+  darker("ember", "Ember", "#ff8a2a", "#5a3014"),
+  darker("amber", "Amber", "#ffc04a", "#3a2a08"),
+  darker("olive", "Olive", "#b6d84a", "#243010"),
+  darker("forest", "Forest", "#3dcc6a", "#102818"),
+  darker("lagoon", "Lagoon", "#3ddec0", "#0e3028"),
+  darker("ocean", "Ocean", "#2ec8e0", "#124050"),
+  darker("abyss", "Abyss", "#4aa0ff", "#0c2848"),
+  darker("indigo", "Indigo", "#7a8cff", "#28245a"),
+  darker("night", "Night", "#9aa6ff", "#16142e"),
+  darker("plum", "Plum", "#e070d0", "#301430"),
+  darker("violet", "Violet", "#b07aff", "#3a2860"),
+  darker("cocoa", "Cocoa", "#e0a070", "#3a2418"),
 ];
 
 const KEY = "forma-appearance";

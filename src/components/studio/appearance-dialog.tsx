@@ -49,7 +49,7 @@ export function AppearanceDialog({ onClose }: { onClose: () => void }) {
 
   return (
     <div className="fixed inset-0 z-[80] grid place-items-center bg-bg/70 p-4" onPointerDown={onClose}>
-      <div className="max-h-[86vh] w-full max-w-xl overflow-auto border border-line bg-field p-4 shadow-sm" onPointerDown={(event) => event.stopPropagation()}>
+      <div className="max-h-[86vh] w-full max-w-2xl overflow-auto border border-line bg-field p-4 shadow-sm" onPointerDown={(event) => event.stopPropagation()}>
         <div className="mb-3 flex items-center justify-between">
           <h2 className="text-xl font-semibold">Custom</h2>
           <button type="button" className="h-10 px-3 text-base text-muted" onClick={onClose}>
@@ -64,19 +64,10 @@ export function AppearanceDialog({ onClose }: { onClose: () => void }) {
           <span className="w-1/5" style={{ background: look.colors.field }} />
           <span className="w-1/5" style={{ background: look.colors.canvas }} />
         </div>
-        <div className="mb-3 flex flex-wrap gap-1">
-          {APPEARANCE_PRESETS.map((preset) => (
-            <button
-              key={preset.id}
-              type="button"
-              className="flex h-8 items-center gap-1 border border-line px-2"
-              onClick={() => commit(cloneAppearance(preset.appearance), `${preset.label} applied.`)}
-            >
-              <span className="size-3 shrink-0 border border-line" style={{ background: preset.appearance.colors.accent }} />
-              {preset.label}
-            </button>
-          ))}
-        </div>
+        <h3 className="mb-1 font-medium">Lighter</h3>
+        <PresetGrid look={look} tone="light" onPick={(preset) => commit(cloneAppearance(preset.appearance), `${preset.label} applied.`)} />
+        <h3 className="mb-1 mt-3 font-medium">Darker</h3>
+        <PresetGrid look={look} tone="dark" onPick={(preset) => commit(cloneAppearance(preset.appearance), `${preset.label} applied.`)} />
         <div className="mb-3 flex flex-wrap items-center gap-1">
           <input aria-label="Theme name" className="h-8 min-w-0 flex-1 border border-line bg-field px-2" value={name} onChange={(event) => setName(event.target.value)} />
           <button
@@ -202,6 +193,22 @@ export function AppearanceDialog({ onClose }: { onClose: () => void }) {
         </button>
         {note ? <p className="mt-2 text-muted">{note}</p> : null}
       </div>
+    </div>
+  );
+}
+
+function PresetGrid({ look, tone, onPick }: { look: Appearance; tone: "light" | "dark"; onPick: (preset: (typeof APPEARANCE_PRESETS)[number]) => void }) {
+  return (
+    <div className="mb-1 grid grid-cols-3 gap-1 sm:grid-cols-4">
+      {APPEARANCE_PRESETS.filter((preset) => preset.tone === tone).map((preset) => {
+        const on = (Object.keys(look.colors) as (keyof Appearance["colors"])[]).every((key) => look.colors[key] === preset.appearance.colors[key]);
+        return (
+          <button key={preset.id} type="button" className={on ? "overflow-hidden border-2 border-fg text-left" : "overflow-hidden border border-line text-left"} onClick={() => onPick(preset)}>
+            <span className="block h-8" style={{ background: `linear-gradient(90deg, ${preset.appearance.colors.bg} 68%, ${preset.appearance.colors.accent} 68%)` }} />
+            <span className="block px-1 py-0.5">{preset.label}</span>
+          </button>
+        );
+      })}
     </div>
   );
 }

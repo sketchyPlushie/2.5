@@ -5,7 +5,7 @@ import { buildSample } from "@/lib/live/sample";
 import type { ArtMesh, Deformer, Model } from "@/lib/live/types";
 import { stage } from "./engine";
 import { AppearanceDialog } from "./appearance-dialog";
-import { APPEARANCE_PRESETS, applyAppearance, cloneAppearance, loadAppearance, presetById, saveAppearance, type Appearance } from "@/lib/live/appearance";
+import { applyAppearance, cloneAppearance, loadAppearance, presetById, saveAppearance, type Appearance } from "@/lib/live/appearance";
 import { exportFrames, recordWebm, buildVtuber, exportExpressions, exportMotion, exportRuntime, makeIdle, makeWave } from "./rig-tools";
 import { bump, live, mountModel, pushLog, redo, remember, resetPose, undo, useStudio, type EditLevel, type Workspace } from "./store";
 
@@ -784,24 +784,13 @@ export function MenuBar({
           <MenuList items={menus.find((menu) => menu.id === open)?.items ?? []} onClose={() => setOpen(null)} />
         </div>
       ) : null}
-      <span className="flex max-w-[52vw] shrink items-center gap-1 overflow-x-auto pr-1">
-        <button type="button" className={theme === "light" && !colorfulActive() ? "h-8 bg-select px-2 text-sm" : "h-8 px-2 text-sm text-muted hover:bg-select"} onClick={() => chooseTheme("light", setTheme)}>
+      <span className="flex shrink-0 items-center gap-1 pr-1">
+        <button type="button" className={theme === "light" ? "h-8 bg-select px-2 text-sm" : "h-8 px-2 text-sm text-muted hover:bg-select"} onClick={() => chooseTheme("light", setTheme)}>
           Light
         </button>
-        <button type="button" className={theme === "dark" && !colorfulActive() ? "h-8 bg-select px-2 text-sm" : "h-8 px-2 text-sm text-muted hover:bg-select"} onClick={() => chooseTheme("dark", setTheme)}>
+        <button type="button" className={theme === "dark" ? "h-8 bg-select px-2 text-sm" : "h-8 px-2 text-sm text-muted hover:bg-select"} onClick={() => chooseTheme("dark", setTheme)}>
           Dark
         </button>
-        {APPEARANCE_PRESETS.filter((preset) => preset.id !== "light" && preset.id !== "dark").map((preset) => (
-          <button
-            key={preset.id}
-            type="button"
-            aria-label={preset.label}
-            title={preset.label}
-            className={activePreset() === preset.id ? "size-5 shrink-0 border-2 border-fg" : "size-5 shrink-0 border border-line"}
-            style={{ background: preset.appearance.colors.accent }}
-            onClick={() => applyLook(preset.appearance, setTheme)}
-          />
-        ))}
         <button
           type="button"
           className="h-8 shrink-0 px-2 text-sm hover:bg-select"
@@ -915,17 +904,6 @@ function applyLook(next: Appearance, setTheme: (theme: "light" | "dark") => void
   live.showChecker = appearance.canvas.mode === "checker";
   setTheme(document.documentElement.dataset.theme === "dark" ? "dark" : "light");
   bump();
-}
-
-function activePreset() {
-  const current = loadAppearance().colors;
-  const match = APPEARANCE_PRESETS.find((preset) => (Object.keys(current) as (keyof Appearance["colors"])[]).every((key) => preset.appearance.colors[key] === current[key]));
-  return match?.id ?? "";
-}
-
-function colorfulActive() {
-  const id = activePreset();
-  return id !== "" && id !== "light" && id !== "dark";
 }
 
 function downloadBlob(name: string, blob: Blob) {
