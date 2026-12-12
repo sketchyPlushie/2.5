@@ -226,6 +226,7 @@ export type PackedModel = {
   colorTracks?: Model["colorTracks"];
   opacityTracks?: Model["opacityTracks"];
   orderCorners?: Model["orderCorners"];
+  gridCorners?: Model["gridCorners"];
 };
 
 export function packModel(model: Model): PackedModel {
@@ -248,6 +249,7 @@ export function packModel(model: Model): PackedModel {
     colorTracks: model.colorTracks ?? {},
     opacityTracks: model.opacityTracks ?? {},
     orderCorners: model.orderCorners ?? [],
+    gridCorners: model.gridCorners ?? [],
   };
 }
 
@@ -281,6 +283,7 @@ export async function unpackModel(data: PackedModel): Promise<Model> {
     colorTracks: data.colorTracks ?? {},
     opacityTracks: data.opacityTracks ?? {},
     orderCorners: data.orderCorners ?? [],
+    gridCorners: data.gridCorners ?? [],
   };
 }
 

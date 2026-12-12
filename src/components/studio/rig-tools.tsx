@@ -22,8 +22,18 @@ import {
   zipStore,
 } from "@/lib/live/pro";
 import type { Model } from "@/lib/live/types";
+import {
+  emptyModel,
+  EXPORT_NOTE,
+  expressionDocuments,
+  idleKeys,
+  installVtuberRig,
+  motionDocument,
+  synthesizeHeadCorners,
+  waveKeys,
+} from "@/lib/live/vtuber";
 import { stage } from "./engine";
-import { bump, live, pushLog } from "./store";
+import { bump, live, mountModel, pushLog, remember } from "./store";
 
 export function RigTools({ model }: { model: Model | null }) {
   const [scale, setScale] = useState("1");
@@ -35,6 +45,16 @@ export function RigTools({ model }: { model: Model | null }) {
   const mesh = model?.meshes.find((item) => item.id === live.selectedId);
   return (
     <div className="space-y-1 border-t border-line pt-2">
+      <Group title="VTuber">
+        <Btn onClick={() => buildVtuber(model)}>Build hierarchy, face grids, and physics</Btn>
+        <Btn onClick={() => corners(model)}>Synthesize head corners</Btn>
+        <Btn onClick={makeIdle}>Idle loop (breath, body, sway)</Btn>
+        <Btn onClick={makeWave}>Wave hotkey (3s, fades)</Btn>
+        <Btn onClick={() => exportRuntime(model)}>Export Forma runtime</Btn>
+        <Btn onClick={() => exportExpressions(model)}>Export expressions</Btn>
+        <Btn onClick={exportMotion}>Export motion</Btn>
+        <p className="text-muted">Not a Cubism moc3. VTube Studio cannot open these files. An idle loop does not key Angle X/Y, the eyes, or the mouth.</p>
+      </Group>
       <Group title="Draw order">
         <Btn onClick={() => (model ? keyDrawOrder(model) : need())}>Key draw order on the armed parameter</Btn>
         <div className="flex gap-1">
@@ -461,6 +481,114 @@ function Seats() {
   );
 }
 
+export function buildVtuber(model: Model | null) {
+  remember();
+  const current = model ?? emptyModel();
+  if (!model) mountModel(current);
+  const note = installVtuberRig(current);
+  for (const param of current.parameters) {
+    if (live.values[param.id] === undefined) live.values[param.id] = param.defaultValue;
+  }
+  live.editLevel = 2;
+  live.mode = "rig";
+  live.workspace = "modeling";
+  live.follow = false;
+  live.status = note;
+  pushLog(note);
+  bump();
+}
+
+export function corners(model: Model | null) {
+  if (!model) {
+    live.status = "Build the VTuber rig first.";
+    bump();
+    return;
+  }
+  remember();
+  live.status = synthesizeHeadCorners(model);
+  pushLog(live.status);
+  bump();
+}
+
+export function makeIdle() {
+  live.workspace = "animation";
+  live.mode = "perform";
+  live.follow = false;
+  live.playing = false;
+  live.duration = 6;
+  live.time = 0;
+  live.frameStep = 1;
+  live.loopTrim = true;
+  live.motionLoop = true;
+  live.motionFade = 0.4;
+  live.animKeys = idleKeys(6);
+  live.status = "6 second idle at 30 fps. Breath leads, body is 4 frames later, sway is 8 frames later. The seam matches. Angle X, Angle Y, eye open, and mouth open are not keyed.";
+  pushLog(live.status);
+  bump();
+}
+
+export function makeWave() {
+  live.workspace = "animation";
+  live.mode = "perform";
+  live.follow = false;
+  live.playing = false;
+  live.duration = 3;
+  live.time = 0;
+  live.frameStep = 1;
+  live.loopTrim = false;
+  live.motionLoop = false;
+  live.motionFade = 0.4;
+  live.animKeys = waveKeys(3);
+  live.status = "3 second wave. Fade 0.4s on the way in and out. Loop stays off. It does turn the head, so it should be a hotkey, not an always-on idle.";
+  pushLog(live.status);
+  bump();
+}
+
+export function exportRuntime(model: Model | null) {
+  if (!model) {
+    live.status = "Build or import a model first.";
+    bump();
+    return;
+  }
+  const json = new TextEncoder().encode(JSON.stringify(packModel(model)));
+  const note = new TextEncoder().encode(EXPORT_NOTE);
+  download(`${model.name || "model"}-runtime.zip`, zipStore([
+    { name: "model.forma.json", data: json },
+    { name: "README.txt", data: note },
+  ]));
+  live.status = EXPORT_NOTE;
+  pushLog("Exported the Forma runtime package.");
+  bump();
+}
+
+export function exportExpressions(model: Model | null) {
+  if (!model) {
+    live.status = "Build or import a model first.";
+    bump();
+    return;
+  }
+  const files = expressionDocuments(model).map((item) => ({
+    name: item.name,
+    data: new TextEncoder().encode(JSON.stringify(item.body, null, 2)),
+  }));
+  files.push({ name: "README.txt", data: new TextEncoder().encode(EXPORT_NOTE) });
+  download(`${model.name || "model"}-expressions.zip`, zipStore(files));
+  live.status = `Exported ${files.length - 1} expression files. ${EXPORT_NOTE}`;
+  pushLog(live.status);
+  bump();
+}
+
+export function exportMotion() {
+  const doc = motionDocument(live.animKeys, live.duration, live.motionLoop, live.motionFade);
+  const blob = new Blob([JSON.stringify(doc, null, 2)], { type: "application/json" });
+  download(live.motionLoop ? "idle.forma-motion.json" : "wave.forma-motion.json", blob);
+  live.status = live.motionLoop
+    ? "Idle motion saved. Turn loop on in the player. Do not expect VTube Studio to read this JSON."
+    : "Wave motion saved with a 0.4s fade. Leave loop off.";
+  pushLog(live.status);
+  bump();
+}
+
 function download(name: string, blob: Blob) {
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
@@ -512,13 +640,16 @@ export async function recordWebm() {
     recorder.onstop = () => resolve();
   });
   recorder.start();
-  await wait(Math.max(0.4, live.duration) * 1000);
+  const length = live.loopTrim ? Math.max(0.2, live.duration - 1 / 30) : Math.max(0.4, live.duration);
+  await wait(length * 1000);
   recorder.stop();
   await done;
   live.playing = false;
   live.captureScale = 1;
   download("forma.webm", new Blob(chunks, { type: "video/webm" }));
-  live.status = `Saved forma.webm at ${canvas.width}×${canvas.height}.`;
+  live.status = live.loopTrim
+    ? `Saved forma.webm without the duplicated last frame. The canvas is transparent; some players still show black. Use the PNG sequence when you need the alpha.`
+    : `Saved forma.webm at ${canvas.width}×${canvas.height}.`;
   bump();
 }
 

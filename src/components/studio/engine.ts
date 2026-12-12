@@ -556,7 +556,7 @@ export function startEngine(glCanvas: HTMLCanvasElement, uiCanvas: HTMLCanvasEle
       const extended = live.interp === "extended";
       const preview = evaluate(model, renderValues, physicsAngles, extended);
       if (live.physicsOn) {
-        physicsAngles = stepPhysics(model, preview.poses, physics, dt, time, reduced);
+        physicsAngles = stepPhysics(model, preview.poses, physics, dt, time, reduced, renderValues);
       } else {
         physicsAngles = {};
       }
@@ -617,10 +617,16 @@ export function startEngine(glCanvas: HTMLCanvasElement, uiCanvas: HTMLCanvasEle
     const nx = clamp((live.pointer.sx - screen.x) / (glCanvas.width * 0.28), -1, 1);
     const ny = clamp((live.pointer.sy - screen.y) / (glCanvas.height * 0.28), -1, 1);
     set("angleX", nx * 30, 8);
+    set("ParamAngleX", nx * 30, 8);
     set("angleY", ny * 22, 8);
+    set("ParamAngleY", -ny * 30, 8);
+    set("ParamAngleZ", nx * -10, 6);
     set("eyeX", nx, 14);
     set("eyeY", ny, 14);
+    set("ParamEyeBallX", nx, 14);
+    set("ParamEyeBallY", -ny, 14);
     set("bodyX", nx * 0.55, 4);
+    set("ParamBodyX", nx * 10, 4);
   }
 
   function sampleTimeline(model: Model) {
@@ -672,6 +678,8 @@ export function startEngine(glCanvas: HTMLCanvasElement, uiCanvas: HTMLCanvasEle
     };
     blink("eyeOpenL");
     blink("eyeOpenR");
+    blink("ParamEyeLOpen");
+    blink("ParamEyeROpen");
     return values;
   }
 

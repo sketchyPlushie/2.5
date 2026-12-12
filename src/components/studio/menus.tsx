@@ -4,7 +4,7 @@ import { claimSeat, forgetSeat, readSeats, scaleModel, thisDeviceId } from "@/li
 import { buildSample } from "@/lib/live/sample";
 import type { ArtMesh, Deformer, Model } from "@/lib/live/types";
 import { stage } from "./engine";
-import { exportFrames, recordWebm } from "./rig-tools";
+import { exportFrames, recordWebm, buildVtuber, exportExpressions, exportMotion, exportRuntime, makeIdle, makeWave } from "./rig-tools";
 import { bump, live, mountModel, pushLog, redo, remember, resetPose, undo, useStudio, type EditLevel, type Workspace } from "./store";
 
 type Item = {
@@ -601,6 +601,9 @@ export function MenuBar({
         { label: "Edit level 2 — deformer", run: () => setLevel(2) },
         { label: "Edit level 3 — vertex", run: () => setLevel(3) },
         { label: "Physics settings…", run: () => onDialog("physics") },
+        { label: "VTuber rig", run: () => buildVtuber(model()) },
+        { label: "Export Forma runtime", run: () => exportRuntime(model()) },
+        { label: "Export expressions", run: () => exportExpressions(model()) },
       ],
     },
     {
@@ -621,6 +624,9 @@ export function MenuBar({
             }
           },
         },
+        { label: "Idle loop", run: makeIdle },
+        { label: "Wave hotkey", run: makeWave },
+        { label: "Export motion", run: exportMotion },
       ],
     },
     {

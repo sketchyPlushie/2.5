@@ -4,6 +4,7 @@ import {
   clonePoints,
   IDENTITY_ROT,
   type Deformer,
+  type GridCorner,
   type Model,
   type PhysicsState,
   type RotationPose,
@@ -84,6 +85,7 @@ export function blendWarp(
       pts[i].y += b.y - o.y;
     }
   }
+  applyGridCorners(model, values, warp.id, pts);
   return pts;
 }
 
@@ -171,6 +173,7 @@ export function evaluate(
         local[i].y += b.y - o.y;
       }
     }
+    applyGridCorners(model, values, mesh.id, local);
     verts.set(mesh.id, transform(local, mesh.parentId));
   }
 
@@ -270,6 +273,7 @@ export function stepPhysics(
   dt: number,
   time: number,
   reduced: boolean,
+  values: Record<string, number> = {},
 ) {
   const angles: Record<string, number> = {};
   for (const rig of model.physics) {
@@ -278,7 +282,7 @@ export function stepPhysics(
       state = { angle: 0, vel: 0, prevInput: 0, ready: false };
       states.set(rig.id, state);
     }
-    const input = worldAngle(model, poses, rig.inputId);
+    const input = rig.paramInputs && rig.paramInputs.length > 0 ? mixedInput(model, rig.paramInputs, values) : worldAngle(model, poses, rig.inputId);
     if (!state.ready) {
       state.prevInput = input;
       state.ready = true;
@@ -304,4 +308,54 @@ export function stepPhysics(
     angles[rig.targetId] = (angles[rig.targetId] ?? 0) + state.angle;
   }
   return angles;
+}
+
+function mixedInput(model: Model, inputs: { paramId: string; weight: number }[], values: Record<string, number>) {
+  let angle = 0;
+  for (const item of inputs) {
+    const param = model.parameters.find((entry) => entry.id === item.paramId);
+    const raw = values[item.paramId] ?? param?.defaultValue ?? 0;
+    const span = param ? Math.max(1, (param.max - param.min) / 2) : 30;
+    const norm = param ? (raw - param.defaultValue) / span : raw;
+    angle += norm * item.weight * 30;
+  }
+  return angle;
+}
+
+function applyGridCorners(model: Model, values: Record<string, number>, targetId: string, pts: Vec2[]) {
+  const corners = model.gridCorners?.filter((corner) => corner.targetId === targetId) ?? [];
+  if (corners.length === 0) return;
+  const groups = new Map<string, GridCorner[]>();
+  for (const corner of corners) {
+    const key = `${corner.params[0]}|${corner.params[1]}`;
+    const list = groups.get(key) ?? [];
+    list.push(corner);
+    groups.set(key, list);
+  }
+  for (const list of groups.values()) {
+    const [a, b] = list[0].params;
+    const pa = model.parameters.find((param) => param.id === a);
+    const pb = model.parameters.find((param) => param.id === b);
+    if (!pa || !pb) continue;
+    const va = values[a] ?? pa.defaultValue;
+    const vb = values[b] ?? pb.defaultValue;
+    for (const corner of list) {
+      const weight = axisWeight(va, pa.defaultValue, corner.at[0]) * axisWeight(vb, pb.defaultValue, corner.at[1]);
+      if (weight <= 0) continue;
+      for (let i = 0; i < pts.length; i++) {
+        const delta = corner.points[i];
+        if (!delta) continue;
+        pts[i].x += delta.x * weight;
+        pts[i].y += delta.y * weight;
+      }
+    }
+  }
+}
+
+function axisWeight(value: number, base: number, at: number) {
+  const span = at - base;
+  if (Math.abs(span) < 1e-6) return 0;
+  const t = (value - base) / span;
+  if (t <= 0) return 0;
+  return t > 1 ? 1 : t;
 }

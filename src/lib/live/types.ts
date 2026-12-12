@@ -72,6 +72,8 @@ export type Parameter = {
   min: number;
   max: number;
   defaultValue: number;
+  /** blend adds on top of the head grid. toggle drives opacity. ambient is safe inside an idle loop. track is live face input. */
+  role?: "track" | "ambient" | "blend" | "toggle";
 };
 
 export type RotTrack = {
@@ -99,7 +101,13 @@ export type ColorTrack = {
   screen: [number, number, number][];
 };
 
-/** A draw-order sample at one intersection of two parameters. */
+/** Extra shape at one corner of a two-parameter grid. `points` is a delta added on top of the separate parameter tracks. */
+export type GridCorner = {
+  targetId: string;
+  params: [string, string];
+  at: [number, number];
+  points: Vec2[];
+};
 export type OrderCorner = {
   meshId: string;
   params: [string, string];
@@ -118,6 +126,8 @@ export type PhysicsRig = {
   wind: number;
   limit: number;
   phase: number;
+  /** When set, the pendulum reads these parameters instead of a parent angle. Weights are fractions that should add up to 1. */
+  paramInputs?: { paramId: string; weight: number }[];
 };
 
 export type Model = {
@@ -135,6 +145,8 @@ export type Model = {
   colorTracks?: Record<string, ColorTrack[]>;
   opacityTracks?: Record<string, ScalarTrack[]>;
   orderCorners?: OrderCorner[];
+  /** Two-parameter corrections for warps and art meshes. */
+  gridCorners?: GridCorner[];
   physics: PhysicsRig[];
 };
 

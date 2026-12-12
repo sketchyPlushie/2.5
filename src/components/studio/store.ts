@@ -70,6 +70,10 @@ export const live = {
   split: false,
   onion: false,
   frameStep: 1,
+  /** When true, video export drops the last frame so a loop does not hold a duplicated pose. */
+  loopTrim: false,
+  motionLoop: true,
+  motionFade: 0.4,
   repeat: 1,
   guide: null as HTMLCanvasElement | null,
   outside: [] as string[],
