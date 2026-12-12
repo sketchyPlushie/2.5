@@ -31,6 +31,7 @@ import {
   type PackedModel,
 } from "@/lib/live/import-model";
 import { boundsOf } from "@/lib/live/mesh-build";
+import { buildSample } from "@/lib/live/sample";
 import { IDENTITY_ROT } from "@/lib/live/types";
 import type { ArtMesh, Deformer, Model, Parameter } from "@/lib/live/types";
 import { startEngine } from "./engine";
@@ -91,6 +92,7 @@ export function Studio() {
     if (!gl || !ui) return;
     const started = startEngine(gl, ui);
     engine.current = started;
+    mountModel(buildSample());
     return () => started.stop();
   }, []);
 
@@ -140,7 +142,7 @@ export function Studio() {
   };
 
   return (
-    <div data-rev={rev} className="flex h-dvh flex-col overflow-hidden bg-bg text-fg select-none">
+    <div data-rev={rev} className="flex h-dvh flex-col overflow-hidden bg-bg text-fg">
       <MenuBar model={model} onImport={() => fileRef.current?.click()} onDialog={setDialog} />
       <ToolBar onFit={() => engine.current?.fit()} onImport={() => fileRef.current?.click()} />
       <div className="flex min-h-0 min-w-0 flex-1 flex-col lg:flex-row">
@@ -229,9 +231,9 @@ function MenuBar({
       id: "show",
       label: "Show",
       items: [
-        { label: live.showMesh ? "Hide mesh wires" : "Show mesh wires", run: () => { live.showMesh = !live.showMesh; bump(); } },
-        { label: live.showChecker ? "Hide checker" : "Show checker", run: () => { live.showChecker = !live.showChecker; bump(); } },
-        { label: live.physicsOn ? "Pause physics" : "Run physics", run: () => { live.physicsOn = !live.physicsOn; bump(); } },
+        { label: live.showMesh ? "Hide mesh wires" : "Show mesh wires", run: () => { live.showMesh = !live.showMesh; live.status = live.showMesh ? "Mesh wires on." : "Mesh wires off."; bump(); } },
+        { label: live.showChecker ? "Hide checker" : "Show checker", run: () => { live.showChecker = !live.showChecker; live.status = live.showChecker ? "Checker on." : "Checker off."; bump(); } },
+        { label: live.physicsOn ? "Pause physics" : "Run physics", run: () => { live.physicsOn = !live.physicsOn; live.status = live.physicsOn ? "Physics running." : "Physics paused."; bump(); } },
       ],
     },
     {
@@ -1499,31 +1501,13 @@ function needModel(onImport?: () => void) {
 }
 
 function useTool(tool: Tool, model: Model | null, onImport: () => void) {
-  if (tool === "mesh") {
-    live.showMesh = !live.showMesh;
-    setTool("mesh");
-    live.status = live.showMesh ? "Mesh wires on." : "Mesh wires off.";
-    bump();
-    return;
-  }
-  if (!model && (tool === "rotate" || tool === "warp" || tool === "key")) {
+  if (!model && tool !== "select" && tool !== "pan") {
     needModel(onImport);
     return;
   }
-  if (tool === "rotate" && model) {
-    addDeformer("rotate", model);
-    return;
-  }
-  if (tool === "warp" && model) {
-    addDeformer("warp", model);
-    return;
-  }
-  if (tool === "key" && model) {
-    if (!live.armedParamId) live.armedParamId = model.parameters[0]?.id ?? null;
-    setTool("key");
-    live.status = live.armedParamId ? "Keyform tool. Drag a deformer to store this parameter." : "Add a parameter before keying.";
-    bump();
-    return;
+  if (tool === "mesh") live.showMesh = true;
+  if ((tool === "key" || tool === "rotate" || tool === "warp") && model && !live.armedParamId) {
+    live.armedParamId = model.parameters[0]?.id ?? null;
   }
   setTool(tool);
 }

@@ -156,11 +156,12 @@ export function startEngine(glCanvas: HTMLCanvasElement, uiCanvas: HTMLCanvasEle
 
   const pick = (model: Model, frame: Frame, world: Vec2, w: number): Drag | null => {
     const radius = (18 * (w / Math.max(1, glCanvas.getBoundingClientRect().width))) / camera.zoom;
+    const handles = live.editLevel >= 2 || live.tool === "rotate" || live.tool === "warp" || live.tool === "key";
     const selected = model.deformers.find((item) => item.id === live.selectedId);
-    const consider = selected ? [selected, ...model.deformers.filter((item) => item.id !== selected.id)] : model.deformers;
-    for (const deformer of consider) {
-      if (live.locked[deformer.id]) continue;
-      if (deformer.kind === "rotation") {
+    if (handles) {
+      const consider = selected ? [selected, ...model.deformers.filter((item) => item.id !== selected.id)] : model.deformers;
+      for (const deformer of consider) {
+        if (live.locked[deformer.id] || deformer.kind !== "rotation") continue;
         const pivot = frame.pivots.get(deformer.id);
         const handle = frame.handles.get(deformer.id);
         if (handle && Math.hypot(handle.x - world.x, handle.y - world.y) < radius) {
@@ -172,12 +173,17 @@ export function startEngine(glCanvas: HTMLCanvasElement, uiCanvas: HTMLCanvasEle
           return { kind: "move", id: deformer.id };
         }
       }
-    }
-    if (selected?.kind === "warp" && !live.locked[selected.id]) {
-      const pts = frame.warpWorld.get(selected.id) ?? [];
-      for (let i = 0; i < pts.length; i++) {
-        if (Math.hypot(pts[i].x - world.x, pts[i].y - world.y) < radius) {
-          return { kind: "warp", id: selected.id, index: i };
+      const warps = model.deformers.filter((item) => item.kind === "warp" && !live.locked[item.id]);
+      const ordered = selected?.kind === "warp" ? [selected, ...warps.filter((item) => item.id !== selected.id)] : warps;
+      const searchable = live.tool === "warp" || live.tool === "key" ? ordered : ordered.filter((item) => item.id === selected?.id);
+      for (const warp of searchable) {
+        if (warp.kind !== "warp") continue;
+        const pts = frame.warpWorld.get(warp.id) ?? [];
+        for (let i = 0; i < pts.length; i++) {
+          if (Math.hypot(pts[i].x - world.x, pts[i].y - world.y) < radius) {
+            live.selectedId = warp.id;
+            return { kind: "warp", id: warp.id, index: i };
+          }
         }
       }
     }
@@ -425,15 +431,29 @@ export function startEngine(glCanvas: HTMLCanvasElement, uiCanvas: HTMLCanvasEle
       }
       if (event.button === 0) {
         const hit = pick(model, frame, world, glCanvas.width);
-        if (hit?.kind === "select") {
+        if (!hit) {
+          if (live.tool === "select") {
+            live.selectedId = null;
+            live.status = "Nothing under the pointer.";
+          }
+          drag = null;
+        } else if (hit.kind === "select") {
           const mesh = model.meshes.find((item) => item.id === hit.id);
           live.status = mesh ? `Selected ${mesh.name}.` : "Selected.";
           drag = null;
-        } else if (canKey && hit) {
-          drag = hit;
-        } else if (live.tool === "select") {
-          live.selectedId = null;
-          live.status = "Nothing under the pointer.";
+        } else if ("id" in hit && canKey) {
+          if (!live.armedParamId) live.armedParamId = model.parameters[0]?.id ?? null;
+          const name = model.deformers.find((item) => item.id === hit.id)?.name ?? "deformer";
+          if (!live.armedParamId) {
+            live.status = `Selected ${name}. Add a parameter before keying.`;
+            drag = null;
+          } else {
+            live.status = `Dragging ${name}.`;
+            drag = hit;
+          }
+        } else if ("id" in hit) {
+          const name = model.deformers.find((item) => item.id === hit.id)?.name;
+          live.status = name ? `Selected ${name}.` : "Selected.";
           drag = null;
         } else {
           drag = null;
