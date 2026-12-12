@@ -31,6 +31,7 @@ import {
   type PackedModel,
 } from "@/lib/live/import-model";
 import { boundsOf } from "@/lib/live/mesh-build";
+import { applyAppearance, loadAppearance, saveAppearance } from "@/lib/live/appearance";
 import { IDENTITY_ROT } from "@/lib/live/types";
 import type { ArtMesh, Deformer, Model, Parameter } from "@/lib/live/types";
 import { startEngine, stage } from "./engine";
@@ -355,7 +356,7 @@ function CanvasStage({
   const pct = Math.min(800, Math.max(10, live.zoomPct));
   return (
     <section
-      className={live.showChecker ? "stage-checker relative min-h-0 min-w-0 flex-1" : "relative min-h-0 min-w-0 flex-1 bg-canvas"}
+      className="stage-bg relative min-h-0 min-w-0 flex-1"
       onDragOver={(event) => event.preventDefault()}
       onDrop={(event) => {
         event.preventDefault();
@@ -378,8 +379,12 @@ function CanvasStage({
           aria-label={live.showChecker ? "Hide checker" : "Show checker"}
           className={live.showChecker ? "stage-checker size-4 shrink-0 border border-fg" : "size-4 shrink-0 border border-line bg-field"}
           onClick={() => {
-            live.showChecker = !live.showChecker;
-            live.status = live.showChecker ? "Checker on." : "Checker off.";
+            const look = loadAppearance();
+            look.canvas.mode = live.showChecker ? "solid" : "checker";
+            saveAppearance(look);
+            applyAppearance(look);
+            live.showChecker = look.canvas.mode === "checker";
+            live.status = live.showChecker ? "Checker on." : "Solid canvas.";
             bump();
           }}
         />

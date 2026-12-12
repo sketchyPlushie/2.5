@@ -4,6 +4,8 @@ import { claimSeat, forgetSeat, readSeats, scaleModel, thisDeviceId } from "@/li
 import { buildSample } from "@/lib/live/sample";
 import type { ArtMesh, Deformer, Model } from "@/lib/live/types";
 import { stage } from "./engine";
+import { AppearanceDialog } from "./appearance-dialog";
+import { applyAppearance, cloneAppearance, loadAppearance, presetById, saveAppearance } from "@/lib/live/appearance";
 import { exportFrames, recordWebm, buildVtuber, exportExpressions, exportMotion, exportRuntime, makeIdle, makeWave } from "./rig-tools";
 import { bump, live, mountModel, pushLog, redo, remember, resetPose, undo, useStudio, type EditLevel, type Workspace } from "./store";
 
@@ -350,6 +352,9 @@ export function MenuBar({
   const buttons = useRef<Record<string, HTMLButtonElement | null>>({});
   const rev = useStudio((s) => s.rev);
   useEffect(() => {
+    const look = loadAppearance();
+    applyAppearance(look);
+    live.showChecker = look.canvas.mode === "checker";
     setTheme(document.documentElement.dataset.theme === "dark" ? "dark" : "light");
   }, []);
   useEffect(() => {
@@ -668,6 +673,7 @@ export function MenuBar({
           live.hidePalettes = !live.hidePalettes;
           bump();
         }),
+        { label: "Appearance…", run: () => setDialog("env") },
         {
           label: "Duplicate Tab",
           run: () => {
@@ -791,7 +797,7 @@ export function MenuBar({
       {dialog === "canvas" ? <CanvasDialog onClose={() => setDialog(null)} /> : null}
       {dialog === "resize" ? <ResizeDialog onClose={() => setDialog(null)} /> : null}
       {dialog === "search" ? <SearchDialog onClose={() => setDialog(null)} /> : null}
-      {dialog === "env" ? <EnvDialog theme={theme} setTheme={setTheme} onClose={() => setDialog(null)} /> : null}
+      {dialog === "env" ? <AppearanceDialog onClose={() => setDialog(null)} /> : null}
       {dialog === "external" ? <NoteDialog title="External application integration" body="This browser build does not launch Photoshop or another desktop application. Import a PSD or image stack from File → Open, or drop the files on the canvas." onClose={() => setDialog(null)} /> : null}
       {dialog === "seats" ? <SeatsDialog onClose={() => setDialog(null)} /> : null}
       {dialog === "about" ? (
@@ -878,10 +884,12 @@ function MenuList({ items, onClose }: { items: Item[]; onClose: () => void }) {
 }
 
 function chooseTheme(next: "light" | "dark", setTheme: (theme: "light" | "dark") => void) {
-  document.documentElement.dataset.theme = next;
-  localStorage.setItem("forma-theme", next);
-  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", next === "dark" ? "#1c1c1c" : "#e8e8e8");
+  const appearance = cloneAppearance(presetById(next).appearance);
+  saveAppearance(appearance);
+  applyAppearance(appearance);
+  live.showChecker = false;
   setTheme(next);
+  bump();
 }
 
 function downloadBlob(name: string, blob: Blob) {
@@ -1097,21 +1105,6 @@ function SearchDialog({ onClose }: { onClose: () => void }) {
           Replace
         </button>
       </form>
-    </FieldDialog>
-  );
-}
-
-function EnvDialog({ theme, setTheme, onClose }: { theme: "light" | "dark"; setTheme: (theme: "light" | "dark") => void; onClose: () => void }) {
-  return (
-    <FieldDialog title="Environment settings" onClose={onClose}>
-      <div className="flex gap-2">
-        <button type="button" className={theme === "light" ? "h-10 border border-line bg-select px-3" : "h-10 border border-line px-3"} onClick={() => chooseTheme("light", setTheme)}>
-          Light
-        </button>
-        <button type="button" className={theme === "dark" ? "h-10 border border-line bg-select px-3" : "h-10 border border-line px-3"} onClick={() => chooseTheme("dark", setTheme)}>
-          Dark
-        </button>
-      </div>
     </FieldDialog>
   );
 }

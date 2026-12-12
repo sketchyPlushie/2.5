@@ -45,6 +45,13 @@
     font-family: var(--font-sans);
   }
 
+  button,
+  input,
+  select,
+  textarea {
+    border-radius: var(--radius, 2px);
+  }
+
   button:not(:disabled),
   [role="button"]:not(:disabled) {
     cursor: pointer;
@@ -78,6 +85,31 @@
 }
 
 @layer components {
+  .stage-bg {
+    background-color: var(--color-canvas);
+    background-image: none;
+  }
+
+  html[data-canvas="checker"] .stage-bg {
+    background-image:
+      linear-gradient(45deg, var(--color-checker) 25%, transparent 25%),
+      linear-gradient(-45deg, var(--color-checker) 25%, transparent 25%),
+      linear-gradient(45deg, transparent 75%, var(--color-checker) 75%),
+      linear-gradient(-45deg, transparent 75%, var(--color-checker) 75%);
+    background-size: var(--checker-size, 16px) var(--checker-size, 16px);
+    background-position:
+      0 0,
+      0 calc(var(--checker-size, 16px) / 2),
+      calc(var(--checker-size, 16px) / 2) calc(var(--checker-size, 16px) / -2),
+      calc(var(--checker-size, 16px) / -2) 0;
+  }
+
+  html[data-canvas="image"] .stage-bg {
+    background-image: var(--canvas-image);
+    background-size: cover;
+    background-position: center;
+  }
+
   .stage-checker {
     background-color: var(--color-canvas);
     background-image:
@@ -85,11 +117,11 @@
       linear-gradient(-45deg, var(--color-checker) 25%, transparent 25%),
       linear-gradient(45deg, transparent 75%, var(--color-checker) 75%),
       linear-gradient(-45deg, transparent 75%, var(--color-checker) 75%);
-    background-size: 16px 16px;
+    background-size: var(--checker-size, 16px) var(--checker-size, 16px);
     background-position:
       0 0,
-      0 8px,
-      8px -8px,
-      -8px 0;
+      0 calc(var(--checker-size, 16px) / 2),
+      calc(var(--checker-size, 16px) / 2) calc(var(--checker-size, 16px) / -2),
+      calc(var(--checker-size, 16px) / -2) 0;
   }
 }
