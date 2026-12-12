@@ -78,6 +78,58 @@ export function keyWarp(
   insertSorted(track.values, track.poses, at, stored);
 }
 
+function meshLocal(model: Model, values: Record<string, number>, meshId: string, exclude?: string): Vec2[] {
+  const mesh = model.meshes.find((item) => item.id === meshId);
+  if (!mesh) return [];
+  const local = clonePoints(mesh.origin);
+  for (const track of model.meshTracks[meshId] ?? []) {
+    if (track.paramId === exclude || track.values.length === 0) continue;
+    const param = model.parameters.find((item) => item.id === track.paramId);
+    if (!param) continue;
+    const value = values[track.paramId] ?? param.defaultValue;
+    const blended = sampleTrack(track.values, track.poses, value, lerpPts);
+    const base = sampleTrack(track.values, track.poses, param.defaultValue, lerpPts);
+    for (let i = 0; i < local.length; i++) {
+      if (!blended[i] || !base[i]) continue;
+      local[i].x += blended[i].x - base[i].x;
+      local[i].y += blended[i].y - base[i].y;
+    }
+  }
+  return local;
+}
+
+export function keyMesh(
+  model: Model,
+  values: Record<string, number>,
+  meshId: string,
+  paramId: string,
+  at: number,
+  desired: Vec2[],
+) {
+  const mesh = model.meshes.find((item) => item.id === meshId);
+  const param = model.parameters.find((item) => item.id === paramId);
+  if (!mesh || !param) return;
+  const list = (model.meshTracks[meshId] ??= []);
+  let track = list.find((item) => item.paramId === paramId);
+  if (!track) {
+    track = { paramId, values: [], poses: [] };
+    list.push(track);
+  }
+  if (!track.values.some((v) => Math.abs(v - param.defaultValue) < 1e-3) && Math.abs(at - param.defaultValue) > 1e-3) {
+    insertSorted(track.values, track.poses, param.defaultValue, clonePoints(mesh.origin));
+  }
+  const others = meshLocal(model, values, meshId, paramId);
+  const base =
+    track.values.length > 0
+      ? sampleTrack(track.values, track.poses, param.defaultValue, lerpPts)
+      : clonePoints(mesh.origin);
+  const stored = desired.map((p, i) => ({
+    x: (base[i]?.x ?? p.x) + p.x - (others[i]?.x ?? p.x),
+    y: (base[i]?.y ?? p.y) + p.y - (others[i]?.y ?? p.y),
+  }));
+  insertSorted(track.values, track.poses, at, stored);
+}
+
 export function clearKeys(model: Model, deformerId: string, paramId: string) {
   const rot = model.rotTracks[deformerId];
   if (rot) model.rotTracks[deformerId] = rot.filter((t) => t.paramId !== paramId);

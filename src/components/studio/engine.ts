@@ -1,5 +1,6 @@
 import { evaluate, stepPhysics, worldToParent, type Frame } from "@/lib/live/evaluate";
-import { keyRotation, keyWarp } from "@/lib/live/key";
+import { keyMesh, keyRotation, keyWarp } from "@/lib/live/key";
+import { mirrorKeyed } from "@/lib/live/pro";
 import { hitMesh, MeshRenderer, type Camera } from "@/lib/live/renderer";
 import { IDENTITY_ROT, type Model, type PhysicsState, type Vec2 } from "@/lib/live/types";
 import { bump, live, pushLog, useStudio } from "./store";
@@ -10,7 +11,13 @@ type Drag =
   | { kind: "move"; id: string }
   | { kind: "pivot"; id: string }
   | { kind: "warp"; id: string; index: number }
-  | { kind: "select"; id: string };
+  | { kind: "select"; id: string }
+  | { kind: "vertex"; id: string; index: number };
+
+export const stage = {
+  canvas: null as HTMLCanvasElement | null,
+  focus: () => {},
+};
 
 export function startEngine(glCanvas: HTMLCanvasElement, uiCanvas: HTMLCanvasElement) {
   const renderer = new MeshRenderer(glCanvas);
@@ -20,12 +27,14 @@ export function startEngine(glCanvas: HTMLCanvasElement, uiCanvas: HTMLCanvasEle
   let fitZoom = 1;
   const physics = new Map<string, PhysicsState>();
   let physicsAngles: Record<string, number> = {};
-  let last = performance.now();
+  let lastFrame: Frame | null = null;
+  let outsideSig = "";
   let time = 0;
   let blinkPhase: "wait" | "down" | "hold" | "up" = "wait";
   let blinkT = 1.6;
   let blinkAmt = 1;
   let frames = 0;
+  let last = performance.now();
   let fpsTick = 0;
   let uiTick = 0;
   let drag: Drag | null = null;
@@ -90,18 +99,67 @@ export function startEngine(glCanvas: HTMLCanvasElement, uiCanvas: HTMLCanvasEle
     return set;
   };
 
-  const drawOverlay = (model: Model, frame: Frame, w: number, h: number) => {
+  const drawOverlay = (model: Model, frame: Frame, w: number, h: number, ghosts: Frame[]) => {
     if (!ctx) return;
-    ctx.clearRect(0, 0, w, h);
-    if (!live.selectedId || live.workspace === "animation") return;
-    if (live.editLevel < 2 && live.tool !== "rotate" && live.tool !== "warp" && live.tool !== "key") return;
+    ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+    if (live.guide) {
+      ctx.save();
+      ctx.globalAlpha = 0.35;
+      ctx.drawImage(live.guide, 0, 0, ctx.canvas.width, ctx.canvas.height);
+      ctx.restore();
+    }
+    ctx.save();
+    if (live.split) {
+      ctx.beginPath();
+      ctx.rect(0, 0, w, h);
+      ctx.clip();
+    }
+    if (ghosts.length) {
+      ctx.save();
+      ctx.globalAlpha = 0.4;
+      ctx.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue("--color-accent").trim() || "#2f6ea8";
+      ctx.lineWidth = 1;
+      for (const ghost of ghosts) {
+        for (const mesh of model.meshes) {
+          const pts = ghost.verts.get(mesh.id);
+          if (!pts) continue;
+          const stride = mesh.cols + 1;
+          ctx.beginPath();
+          for (let j = 0; j <= mesh.rows; j++) {
+            for (let i = 0; i <= mesh.cols; i++) {
+              const p = pts[j * stride + i];
+              if (!p) continue;
+              const s = screenOf(p, w, h);
+              if (i === 0) ctx.moveTo(s.x, s.y);
+              else ctx.lineTo(s.x, s.y);
+            }
+          }
+          ctx.stroke();
+        }
+      }
+      ctx.restore();
+    }
+    if (!live.selectedId || live.workspace === "animation") {
+      ctx.restore();
+      drawSequence();
+      return;
+    }
+    if (live.editLevel < 2 && live.tool !== "rotate" && live.tool !== "warp" && live.tool !== "key" && live.tool !== "mesh") {
+      ctx.restore();
+      drawSequence();
+      return;
+    }
     const radius = 8 * (w / Math.max(1, glCanvas.getBoundingClientRect().width));
     ctx.lineWidth = radius / 4;
     const deformer = model.deformers.find((item) => item.id === live.selectedId);
     if (deformer?.kind === "rotation") {
       const pivot = frame.pivots.get(deformer.id);
       const handle = frame.handles.get(deformer.id);
-      if (!pivot || !handle) return;
+      if (!pivot || !handle) {
+        ctx.restore();
+        drawSequence();
+        return;
+      }
       const a = screenOf(pivot, w, h);
       const b = screenOf(handle, w, h);
       ctx.strokeStyle = getComputedStyle(document.documentElement).getPropertyValue("--color-accent").trim() || "#2f6ea8";
@@ -152,7 +210,26 @@ export function startEngine(glCanvas: HTMLCanvasElement, uiCanvas: HTMLCanvasEle
         ctx.stroke();
       }
     }
+    ctx.restore();
+    drawSequence();
   };
+
+  function drawSequence() {
+    if (!ctx || live.sequence.length === 0) return;
+    const index = Math.floor(live.time * Math.max(0.1, live.sequenceRate) * 12) % live.sequence.length;
+    const image = live.sequence[index];
+    const bw = Math.min(180, ctx.canvas.width * 0.28);
+    const bh = bw * (image.height / Math.max(1, image.width));
+    ctx.save();
+    ctx.globalAlpha = 0.95;
+    ctx.fillStyle = "rgba(0,0,0,0.45)";
+    ctx.fillRect(8, ctx.canvas.height - bh - 28, bw + 8, bh + 20);
+    ctx.drawImage(image, 12, ctx.canvas.height - bh - 24, bw, bh);
+    ctx.fillStyle = "#fff";
+    ctx.font = "12px sans-serif";
+    ctx.fillText(`${index + 1}/${live.sequence.length}`, 12, ctx.canvas.height - 8);
+    ctx.restore();
+  }
 
   const pick = (model: Model, frame: Frame, world: Vec2, w: number): Drag | null => {
     const radius = (18 * (w / Math.max(1, glCanvas.getBoundingClientRect().width))) / camera.zoom;
@@ -188,6 +265,22 @@ export function startEngine(glCanvas: HTMLCanvasElement, uiCanvas: HTMLCanvasEle
       }
     }
     const meshId = hitMesh(frame, model, world);
+    if ((live.tool === "mesh" || live.editLevel >= 3) && live.tool !== "pan") {
+      let best: { id: string; index: number; dist: number } | null = null;
+      const meshes = live.selectedId ? [model.meshes.find((item) => item.id === live.selectedId)].filter((item) => item != null) : model.meshes;
+      for (const mesh of meshes) {
+        const pts = frame.verts.get(mesh.id);
+        if (!pts || live.locked[mesh.id]) continue;
+        for (let i = 0; i < pts.length; i++) {
+          const dist = Math.hypot(pts[i].x - world.x, pts[i].y - world.y);
+          if (dist < radius && (!best || dist < best.dist)) best = { id: mesh.id, index: i, dist };
+        }
+      }
+      if (best) {
+        live.selectedId = best.id;
+        return { kind: "vertex", id: best.id, index: best.index };
+      }
+    }
     if (meshId && !live.locked[meshId]) {
       live.selectedId = meshId;
       return { kind: "select", id: meshId };
@@ -198,7 +291,25 @@ export function startEngine(glCanvas: HTMLCanvasElement, uiCanvas: HTMLCanvasEle
   const applyDrag = (model: Model, frame: Frame, world: Vec2) => {
     const active = drag;
     if (!active || active.kind === "pan" || active.kind === "select" || !live.armedParamId) return;
+    const param = model.parameters.find((item) => item.id === live.armedParamId);
     const value = live.values[live.armedParamId];
+    if (live.lockDefault && param && Math.abs(value - param.defaultValue) < 1e-2) {
+      live.status = "Default form is locked. Move the parameter off its default first.";
+      keyed = live.status;
+      return;
+    }
+    if (active.kind === "vertex") {
+      const mesh = model.meshes.find((item) => item.id === active.id);
+      if (!mesh) return;
+      const pts = (frame.verts.get(mesh.id) ?? []).map((p) => worldToParent(model, frame, mesh.parentId, p));
+      if (!pts[active.index]) return;
+      pts[active.index] = worldToParent(model, frame, mesh.parentId, world);
+      keyMesh(model, live.values, mesh.id, live.armedParamId, value, pts);
+      live.status = `Keyed ${mesh.name} vertex on ${live.armedParamId}.`;
+      if (live.mirror) live.status += ` ${mirrorKeyed(model, mesh.id, live.armedParamId)}`;
+      keyed = live.status;
+      return;
+    }
     if (active.kind === "warp") {
       const warp = model.deformers.find((item) => item.id === active.id);
       if (!warp || warp.kind !== "warp") return;
@@ -208,6 +319,7 @@ export function startEngine(glCanvas: HTMLCanvasElement, uiCanvas: HTMLCanvasEle
       cage[active.index] = local;
       keyWarp(model, live.values, warp.id, live.armedParamId, value, cage);
       live.status = `Keyed ${warp.name} on ${live.armedParamId} at ${value.toFixed(1)}`;
+      if (live.mirror) live.status += ` ${mirrorKeyed(model, warp.id, live.armedParamId)}`;
       keyed = live.status;
       return;
     }
@@ -234,6 +346,7 @@ export function startEngine(glCanvas: HTMLCanvasElement, uiCanvas: HTMLCanvasEle
     }
     keyRotation(model, live.values, deformer.id, live.armedParamId, value, desired);
     live.status = `Keyed ${deformer.name} on ${live.armedParamId} at ${value.toFixed(1)}`;
+    if (live.mirror) live.status += ` ${mirrorKeyed(model, deformer.id, live.armedParamId)}`;
     keyed = live.status;
   };
 
@@ -270,8 +383,21 @@ export function startEngine(glCanvas: HTMLCanvasElement, uiCanvas: HTMLCanvasEle
       frame = evaluate(model, renderValues, live.physicsOn ? physicsAngles : {}, extended);
       const showAll = live.showMesh || live.editLevel === 3 || live.tool === "mesh";
       const wires = showAll || live.editLevel >= 2 ? highlighted(model, live.selectedId) : new Set<string>();
-      renderer.draw(model, frame, camera, w, h, showAll, wires);
-      drawOverlay(model, frame, w, h);
+      const solo = soloSet(model);
+      const viewW = live.split ? Math.floor(w / 2) : w;
+      renderer.draw(model, frame, camera, w, h, showAll, wires, { x: 0, y: 0, w: viewW, h }, solo);
+      if (live.split) {
+        const zoomed = selectionCamera(model, frame, w - viewW, h) ?? { ...camera, zoom: camera.zoom * 1.8 };
+        renderer.draw(model, frame, zoomed, w, h, false, new Set(), { x: viewW, y: 0, w: w - viewW, h }, solo);
+      }
+      drawOverlay(model, frame, viewW, h, onionFrames(model, renderValues, extended));
+      const outside = frame.outside.join("|");
+      if (outside !== outsideSig) {
+        outsideSig = outside;
+        live.outside = frame.outside;
+        bump();
+      }
+      lastFrame = frame;
       live.zoomPct = fitZoom > 0 ? Math.round((camera.zoom / fitZoom) * 1000) / 10 : 100;
     }
 
@@ -320,7 +446,7 @@ export function startEngine(glCanvas: HTMLCanvasElement, uiCanvas: HTMLCanvasEle
   function sampleTimeline(model: Model) {
     const keys = [...live.animKeys].sort((a, b) => a.t - b.t);
     if (keys.length === 0) return;
-    const t = live.time;
+    const t = quantize(live.time);
     let prev = keys[0];
     let next = keys[keys.length - 1];
     if (t <= prev.t) {
@@ -410,7 +536,7 @@ export function startEngine(glCanvas: HTMLCanvasElement, uiCanvas: HTMLCanvasEle
     live.pointer.inside = true;
     const world = worldOf(sx, sy, glCanvas.width, glCanvas.height);
     const extended = live.interp === "extended";
-    const canKey = live.workspace !== "animation" && (live.tool === "key" || live.tool === "rotate" || live.tool === "warp");
+    const canKey = live.workspace !== "animation" && (live.tool === "key" || live.tool === "rotate" || live.tool === "warp" || live.tool === "mesh");
     if (event.type === "pointerdown") {
       uiCanvas.setPointerCapture(event.pointerId);
       down = { sx, sy, moved: false };
@@ -472,6 +598,10 @@ export function startEngine(glCanvas: HTMLCanvasElement, uiCanvas: HTMLCanvasEle
       applyDrag(model, frame, world);
     } else if (event.type === "pointerup") {
       if (live.workspace === "animation" && !down.moved && event.button === 0) smile();
+      if (keyed && live.workspace === "form") {
+        live.animKeys = live.animKeys.filter((item) => Math.abs(item.t - live.time) > 0.02);
+        live.animKeys.push({ t: live.time, values: { ...live.values } });
+      }
       if (keyed) pushLog(keyed);
       keyed = "";
       drag = null;
@@ -510,7 +640,7 @@ export function startEngine(glCanvas: HTMLCanvasElement, uiCanvas: HTMLCanvasEle
   window.addEventListener("resize", onResize);
   raf = requestAnimationFrame(loop);
 
-  return {
+  const api = {
     zoom(dir: number) {
       camera.zoom = clamp(camera.zoom * (dir > 0 ? 1.12 : 0.88), 0.05, 16);
     },
@@ -523,6 +653,32 @@ export function startEngine(glCanvas: HTMLCanvasElement, uiCanvas: HTMLCanvasEle
     fit() {
       fittedFor = -1;
     },
+    focus() {
+      const model = liveModel();
+      if (!model || !lastFrame || !live.selectedId) {
+        live.status = "Select an object to focus.";
+        bump();
+        return;
+      }
+      const pts = pointsFor(model, lastFrame, live.selectedId);
+      if (!pts.length) return;
+      let minX = Infinity;
+      let minY = Infinity;
+      let maxX = -Infinity;
+      let maxY = -Infinity;
+      for (const p of pts) {
+        minX = Math.min(minX, p.x);
+        minY = Math.min(minY, p.y);
+        maxX = Math.max(maxX, p.x);
+        maxY = Math.max(maxY, p.y);
+      }
+      const rect = glCanvas.getBoundingClientRect();
+      camera.x = (minX + maxX) / 2;
+      camera.y = (minY + maxY) / 2;
+      camera.zoom = clamp(Math.min(rect.width / (maxX - minX + 48), rect.height / (maxY - minY + 48)), 0.08, 12);
+      live.status = "Centered on the selection.";
+      bump();
+    },
     stop() {
       cancelAnimationFrame(raf);
       uiCanvas.removeEventListener("pointerdown", onPointer);
@@ -533,10 +689,83 @@ export function startEngine(glCanvas: HTMLCanvasElement, uiCanvas: HTMLCanvasEle
       renderer.destroy();
     },
   };
+  stage.canvas = glCanvas;
+  stage.focus = () => api.focus();
+  return api;
 }
 
 function liveModel(): Model | null {
   return useStudio.getState().model;
+}
+
+function soloSet(model: Model) {
+  if (!live.soloId) return null;
+  const ids = new Set<string>();
+  const under = (parentId: string | null) => {
+    let cur = parentId;
+    let guard = 0;
+    while (cur && guard++ < 32) {
+      if (cur === live.soloId) return true;
+      cur = model.deformers.find((item) => item.id === cur)?.parentId ?? null;
+    }
+    return false;
+  };
+  for (const mesh of model.meshes) {
+    if (mesh.id === live.soloId || under(mesh.parentId)) ids.add(mesh.id);
+  }
+  return ids;
+}
+
+function pointsFor(model: Model, frame: Frame, id: string) {
+  return frame.verts.get(id) ?? frame.warpWorld.get(id) ?? (frame.pivots.get(id) ? [frame.pivots.get(id)!] : []);
+}
+
+function selectionCamera(model: Model, frame: Frame, width: number, height: number): Camera | null {
+  if (!live.selectedId) return null;
+  const pts = pointsFor(model, frame, live.selectedId);
+  if (pts.length === 0) return null;
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (const p of pts) {
+    minX = Math.min(minX, p.x);
+    minY = Math.min(minY, p.y);
+    maxX = Math.max(maxX, p.x);
+    maxY = Math.max(maxY, p.y);
+  }
+  return {
+    x: (minX + maxX) / 2,
+    y: (minY + maxY) / 2,
+    zoom: clamp(Math.min(width / (maxX - minX + 48), height / (maxY - minY + 48)), 0.08, 12),
+  };
+}
+
+function onionFrames(model: Model, values: Record<string, number>, extended: boolean) {
+  if (!live.onion) return [];
+  const savedTime = live.time;
+  const saved = { ...values };
+  const q = Math.max(live.frameStep, 1) / 24;
+  const frames: Frame[] = [];
+  for (const shift of [-q, q]) {
+    live.time = Math.max(0, savedTime + shift);
+    const copy = { ...saved };
+    for (const key of [...live.animKeys].sort((a, b) => a.t - b.t)) {
+      if (live.time <= key.t) {
+        Object.assign(copy, key.values);
+        break;
+      }
+    }
+    frames.push(evaluate(model, copy, {}, extended));
+  }
+  live.time = savedTime;
+  return frames;
+}
+
+function quantize(t: number) {
+  if (live.frameStep <= 1) return t;
+  const q = live.frameStep / 24;
+  return Math.floor(t / q) * q;
 }
 
 function clamp(v: number, min: number, max: number) {

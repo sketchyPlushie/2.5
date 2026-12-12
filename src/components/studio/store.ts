@@ -34,6 +34,21 @@ export const live = {
   playing: false,
   showGraph: false,
   animKeys: [] as { t: number; values: Record<string, number> }[],
+  lockDefault: false,
+  mirror: false,
+  soloId: null as string | null,
+  split: false,
+  onion: false,
+  frameStep: 1,
+  repeat: 1,
+  guide: null as HTMLCanvasElement | null,
+  outside: [] as string[],
+  matrixA: "angleX",
+  matrixB: "angleY",
+  sequence: [] as HTMLImageElement[],
+  sequenceRate: 1,
+  formClip: null as import("@/lib/live/pro").FormClip | null,
+  meshClip: null as import("@/lib/live/pro").MeshClip | null,
 };
 
 type StudioState = {

@@ -1,4 +1,5 @@
 import { applyRot, applyWarp, inverseRot, inverseWarp, lerpPointsExtended, lerpPose, sampleTrack } from "./math";
+import { sampleOrder, samplePaint } from "./pro";
 import {
   clonePoints,
   IDENTITY_ROT,
@@ -10,6 +11,12 @@ import {
   type WarpDeformer,
 } from "./types";
 
+export type MeshPaint = {
+  opacity: number;
+  multiply: [number, number, number];
+  screen: [number, number, number];
+};
+
 export type Frame = {
   verts: Map<string, Vec2[]>;
   warpLocal: Map<string, Vec2[]>;
@@ -17,6 +24,9 @@ export type Frame = {
   pivots: Map<string, Vec2>;
   poses: Map<string, RotationPose>;
   handles: Map<string, Vec2>;
+  order: Map<string, number>;
+  paint: Map<string, MeshPaint>;
+  outside: string[];
 };
 
 function lerpPts(a: Vec2[], b: Vec2[], t: number): Vec2[] {
@@ -181,7 +191,57 @@ export function evaluate(
     }
   }
 
-  return { verts, warpLocal, warpWorld, pivots, poses, handles };
+  const order = new Map<string, number>();
+  const paint = new Map<string, MeshPaint>();
+  const outside: string[] = [];
+  for (const mesh of model.meshes) {
+    order.set(mesh.id, sampleOrder(model, mesh.id, mesh.z, values));
+    const tint = samplePaint(model, mesh.id, mesh.opacity, values);
+    const baseMul = mesh.multiply ?? [1, 1, 1];
+    const baseScr = mesh.screen ?? [0, 0, 0];
+    paint.set(mesh.id, {
+      opacity: tint.opacity,
+      multiply: [
+        tint.multiply[0] * baseMul[0],
+        tint.multiply[1] * baseMul[1],
+        tint.multiply[2] * baseMul[2],
+      ],
+      screen: [
+        1 - (1 - tint.screen[0]) * (1 - baseScr[0]),
+        1 - (1 - tint.screen[1]) * (1 - baseScr[1]),
+        1 - (1 - tint.screen[2]) * (1 - baseScr[2]),
+      ],
+    });
+    const parent = map.get(mesh.parentId ?? "");
+    if (parent?.kind === "warp") {
+      const ring = warpRing(parent, warpWorld.get(parent.id) ?? []);
+      const pts = verts.get(mesh.id) ?? [];
+      if (ring.length > 2 && pts.some((p) => !insidePoly(p, ring))) outside.push(mesh.name);
+    }
+  }
+
+  return { verts, warpLocal, warpWorld, pivots, poses, handles, order, paint, outside };
+}
+
+function warpRing(warp: WarpDeformer, pts: Vec2[]) {
+  const { cols, rows } = warp;
+  const stride = cols + 1;
+  const ring: Vec2[] = [];
+  for (let i = 0; i <= cols; i++) if (pts[i]) ring.push(pts[i]);
+  for (let j = 1; j <= rows; j++) if (pts[j * stride + cols]) ring.push(pts[j * stride + cols]);
+  for (let i = cols - 1; i >= 0; i--) if (pts[rows * stride + i]) ring.push(pts[rows * stride + i]);
+  for (let j = rows - 1; j > 0; j--) if (pts[j * stride]) ring.push(pts[j * stride]);
+  return ring;
+}
+
+function insidePoly(p: Vec2, poly: Vec2[]) {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const a = poly[i];
+    const b = poly[j];
+    if (a.y > p.y !== b.y > p.y && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y || 1e-6) + a.x) inside = !inside;
+  }
+  return inside;
 }
 
 export function worldToParent(

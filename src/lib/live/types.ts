@@ -54,6 +54,15 @@ export type ArtMesh = {
   /** Sequential paint order. Higher draws later (in front). No depth buffer. */
   z: number;
   blend?: "normal" | "add" | "mul";
+  /** Art mesh or deformer id used as a stencil mask. */
+  clipId?: string | null;
+  clipInvert?: boolean;
+  /** 0 is a hard mask. 1 fades the mask from bottom to top. */
+  clipGradient?: number;
+  /** Multiply tint. 1,1,1 leaves the texture unchanged. */
+  multiply?: [number, number, number];
+  /** Screen tint. 0,0,0 leaves the texture unchanged. */
+  screen?: [number, number, number];
 };
 
 export type Parameter = {
@@ -75,6 +84,27 @@ export type PointTrack = {
   paramId: string;
   values: number[];
   poses: Vec2[][];
+};
+
+export type ScalarTrack = {
+  paramId: string;
+  values: number[];
+  samples: number[];
+};
+
+export type ColorTrack = {
+  paramId: string;
+  values: number[];
+  multiply: [number, number, number][];
+  screen: [number, number, number][];
+};
+
+/** A draw-order sample at one intersection of two parameters. */
+export type OrderCorner = {
+  meshId: string;
+  params: [string, string];
+  at: [number, number];
+  order: number;
 };
 
 export type PhysicsRig = {
@@ -101,6 +131,10 @@ export type Model = {
   rotTracks: Record<string, RotTrack[]>;
   warpTracks: Record<string, PointTrack[]>;
   meshTracks: Record<string, PointTrack[]>;
+  orderTracks?: Record<string, ScalarTrack[]>;
+  colorTracks?: Record<string, ColorTrack[]>;
+  opacityTracks?: Record<string, ScalarTrack[]>;
+  orderCorners?: OrderCorner[];
   physics: PhysicsRig[];
 };
 

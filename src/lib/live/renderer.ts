@@ -10,26 +10,36 @@ uniform vec2 u_cam;
 uniform float u_zoom;
 uniform vec2 u_res;
 varying vec2 v_uv;
+varying vec2 v_world;
 void main() {
   vec2 screen = (a_pos - u_cam) * u_zoom + u_res * 0.5;
   vec2 clip = (screen / u_res) * 2.0 - 1.0;
   clip.y = -clip.y;
   gl_Position = vec4(clip, 0.0, 1.0);
   v_uv = a_uv;
+  v_world = a_pos;
 }
 `;
 
 const FRAG = `
 precision mediump float;
 varying vec2 v_uv;
+varying vec2 v_world;
 uniform sampler2D u_tex;
 uniform float u_opacity;
 uniform vec4 u_tint;
 uniform float u_useTex;
+uniform vec3 u_mul;
+uniform vec3 u_screen;
+uniform vec4 u_box;
+uniform float u_grad;
 void main() {
   vec4 tex = texture2D(u_tex, v_uv);
   vec4 color = mix(u_tint, tex, u_useTex);
-  color.a *= u_opacity;
+  color.rgb *= u_mul;
+  color.rgb = vec3(1.0) - (vec3(1.0) - color.rgb) * (vec3(1.0) - u_screen);
+  float gy = clamp((v_world.y - u_box.y) / max(u_box.w, 1.0), 0.0, 1.0);
+  color.a *= u_opacity * mix(1.0, gy, u_grad);
   if (color.a < 0.01) discard;
   gl_FragColor = color;
 }
@@ -70,6 +80,10 @@ export class MeshRenderer {
   opacityLoc: WebGLUniformLocation;
   tintLoc: WebGLUniformLocation;
   useTexLoc: WebGLUniformLocation;
+  mulLoc: WebGLUniformLocation;
+  screenLoc: WebGLUniformLocation;
+  boxLoc: WebGLUniformLocation;
+  gradLoc: WebGLUniformLocation;
   gpu = new Map<string, GpuMesh>();
   signature = "";
 
@@ -78,6 +92,7 @@ export class MeshRenderer {
       alpha: true,
       premultipliedAlpha: false,
       antialias: true,
+      stencil: true,
     });
     if (!gl) throw new Error("WebGL is not available in this browser.");
     this.gl = gl;
@@ -105,6 +120,10 @@ export class MeshRenderer {
     this.opacityLoc = loc("u_opacity");
     this.tintLoc = loc("u_tint");
     this.useTexLoc = loc("u_useTex");
+    this.mulLoc = loc("u_mul");
+    this.screenLoc = loc("u_screen");
+    this.boxLoc = loc("u_box");
+    this.gradLoc = loc("u_grad");
     gl.useProgram(program);
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
@@ -171,73 +190,135 @@ export class MeshRenderer {
     this.signature = sig;
   }
 
-  draw(model: Model, frame: Frame, camera: Camera, width: number, height: number, showMesh: boolean, selected: Set<string>) {
+  draw(
+    model: Model,
+    frame: Frame,
+    camera: Camera,
+    width: number,
+    height: number,
+    showMesh: boolean,
+    selected: Set<string>,
+    view: { x: number; y: number; w: number; h: number } = { x: 0, y: 0, w: width, h: height },
+    solo: Set<string> | null = null,
+  ) {
     const gl = this.gl;
     this.sync(model);
-    gl.viewport(0, 0, width, height);
+    gl.enable(gl.SCISSOR_TEST);
+    gl.viewport(view.x, view.y, view.w, view.h);
+    gl.scissor(view.x, view.y, view.w, view.h);
     gl.clearColor(0, 0, 0, 0);
-    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.STENCIL_BUFFER_BIT);
     gl.useProgram(this.program);
     gl.uniform2f(this.camLoc, camera.x, camera.y);
     gl.uniform1f(this.zoomLoc, camera.zoom);
-    gl.uniform2f(this.resLoc, width, height);
-    const order = [...model.meshes].filter((m) => m.visible).sort((a, b) => a.z - b.z);
+    gl.uniform2f(this.resLoc, view.w, view.h);
+    const order = [...model.meshes]
+      .filter((mesh) => mesh.visible && (!solo || solo.has(mesh.id)))
+      .sort((a, b) => (frame.order.get(a.id) ?? a.z) - (frame.order.get(b.id) ?? b.z));
     for (const mesh of order) {
       const gpu = this.gpu.get(mesh.id);
       const verts = frame.verts.get(mesh.id);
       if (!gpu || !verts) continue;
-      for (let i = 0; i < verts.length; i++) {
-        gpu.pos[i * 2] = verts[i].x;
-        gpu.pos[i * 2 + 1] = verts[i].y;
-      }
-      const interleaved = new Float32Array(verts.length * 4);
-      for (let i = 0; i < verts.length; i++) {
-        interleaved[i * 4] = gpu.pos[i * 2];
-        interleaved[i * 4 + 1] = gpu.pos[i * 2 + 1];
-        interleaved[i * 4 + 2] = gpu.uv[i * 2];
-        interleaved[i * 4 + 3] = gpu.uv[i * 2 + 1];
-      }
-      gl.bindBuffer(gl.ARRAY_BUFFER, gpu.vbo);
-      gl.bufferSubData(gl.ARRAY_BUFFER, 0, interleaved);
-      gl.enableVertexAttribArray(this.posLoc);
-      gl.enableVertexAttribArray(this.uvLoc);
-      gl.vertexAttribPointer(this.posLoc, 2, gl.FLOAT, false, 16, 0);
-      gl.vertexAttribPointer(this.uvLoc, 2, gl.FLOAT, false, 16, 8);
-      gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gpu.ibo);
-      gl.uniform1f(this.useTexLoc, 1);
-      gl.uniform4f(this.tintLoc, 1, 1, 1, 1);
-      gl.uniform1f(this.opacityLoc, mesh.opacity);
-      const blend = mesh.blend ?? "normal";
-      if (blend === "add") gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
-      else if (blend === "mul") gl.blendFunc(gl.DST_COLOR, gl.ONE_MINUS_SRC_ALPHA);
-      else gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-      gl.bindTexture(gl.TEXTURE_2D, gpu.tex);
-      gl.drawElements(gl.TRIANGLES, gpu.indexCount, gl.UNSIGNED_SHORT, 0);
-      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-
-      if (showMesh || selected.has(mesh.id)) {
-        const lineData = new Float32Array(gpu.wireCount * 2);
-        const idx = mesh.indices;
-        let w = 0;
-        for (let t = 0; t < idx.length; t += 3) {
-          for (const pair of [idx[t], idx[t + 1], idx[t + 1], idx[t + 2], idx[t + 2], idx[t]]) {
-            const p = verts[pair];
-            lineData[w++] = p.x;
-            lineData[w++] = p.y;
-          }
+      const paint = frame.paint.get(mesh.id);
+      const sources = mesh.clipId ? clipSources(model, mesh.clipId) : [];
+      if (sources.length > 0) {
+        gl.enable(gl.STENCIL_TEST);
+        gl.clear(gl.STENCIL_BUFFER_BIT);
+        gl.colorMask(false, false, false, false);
+        gl.stencilFunc(gl.ALWAYS, 1, 0xff);
+        gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE);
+        for (const source of sources) {
+          const sourceGpu = this.gpu.get(source.id);
+          const sourceVerts = frame.verts.get(source.id);
+          if (!sourceGpu || !sourceVerts) continue;
+          this.paint(source, sourceGpu, sourceVerts, 1, [1, 1, 1], [0, 0, 0], 0, [0, 0, 1, 1]);
         }
-        gl.bindBuffer(gl.ARRAY_BUFFER, gpu.wire);
-        gl.bufferSubData(gl.ARRAY_BUFFER, 0, lineData);
-        gl.vertexAttribPointer(this.posLoc, 2, gl.FLOAT, false, 8, 0);
-        gl.vertexAttrib2f(this.uvLoc, 0, 0);
-        gl.disableVertexAttribArray(this.uvLoc);
-        gl.uniform1f(this.useTexLoc, 0);
-        if (selected.has(mesh.id)) gl.uniform4f(this.tintLoc, 0.18, 0.43, 0.66, 0.95);
-        else gl.uniform4f(this.tintLoc, 0.35, 0.45, 0.55, 0.55);
-        gl.uniform1f(this.opacityLoc, 1);
-        gl.drawArrays(gl.LINES, 0, gpu.wireCount);
+        gl.colorMask(true, true, true, true);
+        gl.stencilFunc(mesh.clipInvert ? gl.NOTEQUAL : gl.EQUAL, 1, 0xff);
+        gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP);
+      }
+      const box = sources.length ? bounds(sources.flatMap((source) => frame.verts.get(source.id) ?? [])) : [0, 0, 1, 1];
+      this.paint(
+        mesh,
+        gpu,
+        verts,
+        paint?.opacity ?? mesh.opacity,
+        paint?.multiply ?? [1, 1, 1],
+        paint?.screen ?? [0, 0, 0],
+        mesh.clipGradient ?? 0,
+        box,
+      );
+      if (sources.length > 0) gl.disable(gl.STENCIL_TEST);
+      if (showMesh || selected.has(mesh.id)) this.wire(mesh, gpu, verts, selected.has(mesh.id));
+    }
+    gl.disable(gl.SCISSOR_TEST);
+  }
+
+  private paint(
+    mesh: Model["meshes"][number],
+    gpu: GpuMesh,
+    verts: { x: number; y: number }[],
+    opacity: number,
+    multiply: [number, number, number],
+    screen: [number, number, number],
+    grad: number,
+    box: number[],
+  ) {
+    const gl = this.gl;
+    const interleaved = new Float32Array(verts.length * 4);
+    for (let i = 0; i < verts.length; i++) {
+      interleaved[i * 4] = verts[i].x;
+      interleaved[i * 4 + 1] = verts[i].y;
+      interleaved[i * 4 + 2] = gpu.uv[i * 2];
+      interleaved[i * 4 + 3] = gpu.uv[i * 2 + 1];
+    }
+    gl.bindBuffer(gl.ARRAY_BUFFER, gpu.vbo);
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, interleaved);
+    gl.enableVertexAttribArray(this.posLoc);
+    gl.enableVertexAttribArray(this.uvLoc);
+    gl.vertexAttribPointer(this.posLoc, 2, gl.FLOAT, false, 16, 0);
+    gl.vertexAttribPointer(this.uvLoc, 2, gl.FLOAT, false, 16, 8);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gpu.ibo);
+    gl.uniform1f(this.useTexLoc, 1);
+    gl.uniform4f(this.tintLoc, 1, 1, 1, 1);
+    gl.uniform3f(this.mulLoc, multiply[0], multiply[1], multiply[2]);
+    gl.uniform3f(this.screenLoc, screen[0], screen[1], screen[2]);
+    gl.uniform4f(this.boxLoc, box[0], box[1], box[2], box[3]);
+    gl.uniform1f(this.gradLoc, grad);
+    gl.uniform1f(this.opacityLoc, opacity);
+    const blend = mesh.blend ?? "normal";
+    if (blend === "add") gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
+    else if (blend === "mul") gl.blendFunc(gl.DST_COLOR, gl.ONE_MINUS_SRC_ALPHA);
+    else gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    gl.bindTexture(gl.TEXTURE_2D, gpu.tex);
+    gl.drawElements(gl.TRIANGLES, gpu.indexCount, gl.UNSIGNED_SHORT, 0);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+  }
+
+  private wire(mesh: Model["meshes"][number], gpu: GpuMesh, verts: { x: number; y: number }[], selected: boolean) {
+    const gl = this.gl;
+    const lineData = new Float32Array(gpu.wireCount * 2);
+    const idx = mesh.indices;
+    let cursor = 0;
+    for (let t = 0; t < idx.length; t += 3) {
+      for (const pair of [idx[t], idx[t + 1], idx[t + 1], idx[t + 2], idx[t + 2], idx[t]]) {
+        const p = verts[pair];
+        lineData[cursor++] = p.x;
+        lineData[cursor++] = p.y;
       }
     }
+    gl.bindBuffer(gl.ARRAY_BUFFER, gpu.wire);
+    gl.bufferSubData(gl.ARRAY_BUFFER, 0, lineData);
+    gl.vertexAttribPointer(this.posLoc, 2, gl.FLOAT, false, 8, 0);
+    gl.vertexAttrib2f(this.uvLoc, 0, 0);
+    gl.disableVertexAttribArray(this.uvLoc);
+    gl.uniform1f(this.useTexLoc, 0);
+    gl.uniform3f(this.mulLoc, 1, 1, 1);
+    gl.uniform3f(this.screenLoc, 0, 0, 0);
+    gl.uniform1f(this.gradLoc, 0);
+    gl.uniform4f(this.tintLoc, selected ? 0.18 : 0.35, selected ? 0.43 : 0.45, selected ? 0.66 : 0.55, selected ? 0.95 : 0.55);
+    gl.uniform1f(this.opacityLoc, 1);
+    gl.drawArrays(gl.LINES, 0, gpu.wireCount);
   }
 
   destroy() {
@@ -253,7 +334,7 @@ export class MeshRenderer {
 }
 
 export function hitMesh(frame: Frame, model: Model, world: Vec2): string | null {
-  const order = [...model.meshes].filter((m) => m.visible).sort((a, b) => b.z - a.z);
+  const order = [...model.meshes].filter((m) => m.visible).sort((a, b) => (frame.order.get(b.id) ?? b.z) - (frame.order.get(a.id) ?? a.z));
   for (const mesh of order) {
     const verts = frame.verts.get(mesh.id);
     if (!verts) continue;
@@ -263,6 +344,36 @@ export function hitMesh(frame: Frame, model: Model, world: Vec2): string | null 
     }
   }
   return null;
+}
+
+function clipSources(model: Model, clipId: string) {
+  const direct = model.meshes.find((mesh) => mesh.id === clipId);
+  if (direct) return [direct];
+  const under = (parentId: string | null) => {
+    let cur = parentId;
+    let guard = 0;
+    while (cur && guard++ < 32) {
+      if (cur === clipId) return true;
+      cur = model.deformers.find((item) => item.id === cur)?.parentId ?? null;
+    }
+    return false;
+  };
+  return model.meshes.filter((mesh) => under(mesh.parentId));
+}
+
+function bounds(points: { x: number; y: number }[]) {
+  if (points.length === 0) return [0, 0, 1, 1];
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (const p of points) {
+    minX = Math.min(minX, p.x);
+    minY = Math.min(minY, p.y);
+    maxX = Math.max(maxX, p.x);
+    maxY = Math.max(maxY, p.y);
+  }
+  return [minX, minY, Math.max(1, maxX - minX), Math.max(1, maxY - minY)];
 }
 
 function pointInTri(p: Vec2, a: Vec2, b: Vec2, c: Vec2) {

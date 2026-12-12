@@ -2,6 +2,7 @@ import { canvasFromRgba, makeMesh } from "./mesh-build";
 import { gridPoints } from "./math";
 import { parsePsd } from "./psd";
 import { buildSample, STUDIO_PARAMS } from "./sample";
+import { meshPreset } from "./pro";
 import type { Model, RotationDeformer, Vec2, WarpDeformer } from "./types";
 
 function blank(name: string, width: number, height: number): Model {
@@ -43,8 +44,8 @@ function layerMesh(
     pivot,
     z,
   });
-  const cols = Math.max(2, Math.min(8, Math.round(w / 56)));
-  const rows = Math.max(2, Math.min(8, Math.round(h / 56)));
+  const cols = meshPreset.cols > 0 ? meshPreset.cols : Math.max(2, Math.min(8, Math.round(w / 56)));
+  const rows = meshPreset.rows > 0 ? meshPreset.rows : Math.max(2, Math.min(8, Math.round(h / 56)));
   model.images[meshId] = canvas;
   const mesh = makeMesh(meshId, safe, rotId, { canvas, x, y, w, h }, cols, rows, z, meshId);
   model.meshes.push(mesh);
@@ -220,6 +221,10 @@ export type PackedModel = {
   warpTracks: Model["warpTracks"];
   meshTracks: Model["meshTracks"];
   physics: Model["physics"];
+  orderTracks?: Model["orderTracks"];
+  colorTracks?: Model["colorTracks"];
+  opacityTracks?: Model["opacityTracks"];
+  orderCorners?: Model["orderCorners"];
 };
 
 export function packModel(model: Model): PackedModel {
@@ -238,6 +243,10 @@ export function packModel(model: Model): PackedModel {
     warpTracks: model.warpTracks,
     meshTracks: model.meshTracks,
     physics: model.physics,
+    orderTracks: model.orderTracks ?? {},
+    colorTracks: model.colorTracks ?? {},
+    opacityTracks: model.opacityTracks ?? {},
+    orderCorners: model.orderCorners ?? [],
   };
 }
 
@@ -267,6 +276,10 @@ export async function unpackModel(data: PackedModel): Promise<Model> {
     warpTracks: data.warpTracks ?? {},
     meshTracks: data.meshTracks ?? {},
     physics: data.physics ?? [],
+    orderTracks: data.orderTracks ?? {},
+    colorTracks: data.colorTracks ?? {},
+    opacityTracks: data.opacityTracks ?? {},
+    orderCorners: data.orderCorners ?? [],
   };
 }
 

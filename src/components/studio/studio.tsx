@@ -34,6 +34,7 @@ import { boundsOf } from "@/lib/live/mesh-build";
 import { IDENTITY_ROT } from "@/lib/live/types";
 import type { ArtMesh, Deformer, Model, Parameter } from "@/lib/live/types";
 import { startEngine } from "./engine";
+import { RigTools } from "./rig-tools";
 import {
   bump,
   live,
@@ -773,6 +774,7 @@ function ToolDetails({ model }: { model: Model | null }) {
         </div>
       ) : null}
       <p className="text-muted">Keys 1–3 set the edit level. F fits. Space toggles Animation.</p>
+      <RigTools model={model} />
     </div>
   );
 }
@@ -1553,6 +1555,10 @@ function deleteSelected(model: Model) {
   delete model.rotTracks[id];
   delete model.warpTracks[id];
   delete model.meshTracks[id];
+  delete model.orderTracks?.[id];
+  delete model.colorTracks?.[id];
+  delete model.opacityTracks?.[id];
+  if (model.orderCorners) model.orderCorners = model.orderCorners.filter((item) => item.meshId !== id);
   delete model.images[id];
   live.selectedId = null;
   live.status = `Deleted ${deformer?.name ?? mesh?.name ?? "selection"}.`;
@@ -1610,19 +1616,18 @@ function focusDock(dock: "parts" | "deform" | "params" | "inspect") {
 }
 
 function addDeformer(kind: "rotate" | "warp", model: Model) {
-  if (kind === "rotate") {
-    live.selectedId = addRotation(model, live.selectedId);
-    live.tool = "rotate";
-    pushLog("Added a rotation deformer.");
-  } else {
-    live.selectedId = addWarp(model, live.selectedId);
-    live.tool = "warp";
-    pushLog("Added a warp deformer.");
+  const count = Math.max(1, Math.min(8, Math.round(live.repeat) || 1));
+  let id = live.selectedId;
+  for (let i = 0; i < count; i++) {
+    id = kind === "rotate" ? addRotation(model, id) : addWarp(model, id);
   }
+  live.selectedId = id;
+  live.tool = kind === "rotate" ? "rotate" : "warp";
   live.mode = "rig";
   live.workspace = live.workspace === "animation" ? "modeling" : live.workspace;
   live.follow = false;
   if (live.editLevel < 2) live.editLevel = 2;
+  pushLog(count > 1 ? `Added ${count} ${kind} deformers.` : `Added a ${kind} deformer.`);
   bump();
 }
 
