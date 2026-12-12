@@ -5,6 +5,7 @@ import { buildSample } from "@/lib/live/sample";
 import type { ArtMesh, Deformer, Model } from "@/lib/live/types";
 import { stage } from "./engine";
 import { AppearanceDialog } from "./appearance-dialog";
+import { windowsUpdate } from "@/lib/live/windows-update";
 import { applyAppearance, cloneAppearance, loadAppearance, presetById, saveAppearance, type Appearance } from "@/lib/live/appearance";
 import { exportFrames, recordWebm, buildVtuber, exportExpressions, exportMotion, exportRuntime, makeIdle, makeWave } from "./rig-tools";
 import { bump, live, mountModel, pushLog, redo, remember, resetPose, undo, useStudio, type EditLevel, type Workspace } from "./store";
@@ -310,13 +311,13 @@ export function setLevel(level: EditLevel) {
 
 function downloadWindows() {
   const link = document.createElement("a");
-  link.href = "/Forma-Editor-Windows.exe";
-  link.download = "Forma-Editor-Windows.exe";
+  link.href = windowsUpdate.href;
+  link.download = windowsUpdate.file;
   document.body.appendChild(link);
   link.click();
   link.remove();
-  live.status = "Downloading Forma Editor for Windows. Open the file. If Windows says the publisher is unknown, choose More info, then Run anyway. It does not need an installer.";
-  pushLog("[INFO] Windows download started.");
+  live.status = `Downloading ${windowsUpdate.name}. ${windowsUpdate.notes} If Windows says the publisher is unknown, choose More info, then Run anyway.`;
+  pushLog(`[INFO] ${windowsUpdate.name} download started.`);
   bump();
 }
 
@@ -446,7 +447,7 @@ export function MenuBar({
         { sep: true, label: "" },
         { label: "Save", shortcut: "Ctrl+S", run: () => save(false) },
         { label: "Save as…", shortcut: "Ctrl+Shift+S", run: () => save(true) },
-        { label: "Download for Windows", run: downloadWindows },
+        { label: windowsUpdate.name, run: downloadWindows },
         {
           label: "Export Image/Video",
           children: [
@@ -711,7 +712,7 @@ export function MenuBar({
         { label: "User Manual", run: () => onDialog("help") },
         { label: "Go to Live2D Web Page", run: () => setDialog("about") },
         { label: "Product Page", run: () => window.open(PROJECT, "_blank", "noopener") },
-        { label: "Download for Windows", run: downloadWindows },
+        { label: windowsUpdate.name, run: downloadWindows },
         {
           label: "Sample Model",
           run: () => {

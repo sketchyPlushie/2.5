@@ -1,5 +1,6 @@
 const { app, BrowserWindow, shell } = require("electron");
 const path = require("path");
+const update = require("./update.json");
 
 function createWindow() {
   const win = new BrowserWindow({
@@ -7,7 +8,7 @@ function createWindow() {
     height: 900,
     minWidth: 960,
     minHeight: 640,
-    title: "Forma Editor",
+    title: `Forma Editor — ${update.name}`,
     backgroundColor: "#e8e8e8",
     autoHideMenuBar: true,
     webPreferences: {

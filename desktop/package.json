@@ -14,6 +14,7 @@
     },
     "files": [
       "main.cjs",
+      "update.json",
       "app/**/*"
     ],
     "win": {
@@ -28,7 +29,7 @@
       "signAndEditExecutable": false
     },
     "portable": {
-      "artifactName": "Forma-Editor-Windows.exe"
+      "artifactName": "Forma-Editor-Update-1.exe"
     }
   }
 }
