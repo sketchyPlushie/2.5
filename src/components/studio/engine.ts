@@ -1,0 +1,467 @@
+import { evaluate, stepPhysics, worldToParent, type Frame } from "@/lib/live/evaluate";
+import { keyRotation, keyWarp } from "@/lib/live/key";
+import { hitMesh, MeshRenderer, type Camera } from "@/lib/live/renderer";
+import { IDENTITY_ROT, type Model, type PhysicsState, type Vec2 } from "@/lib/live/types";
+import { bump, live, pushLog, useStudio } from "./store";
+
+type Drag =
+  | { kind: "pan"; sx: number; sy: number; cx: number; cy: number }
+  | { kind: "angle"; id: string }
+  | { kind: "move"; id: string }
+  | { kind: "pivot"; id: string }
+  | { kind: "warp"; id: string; index: number };
+
+export function startEngine(glCanvas: HTMLCanvasElement, uiCanvas: HTMLCanvasElement) {
+  const renderer = new MeshRenderer(glCanvas);
+  const ctx = uiCanvas.getContext("2d");
+  const camera: Camera = { x: 400, y: 520, zoom: 1 };
+  let fittedFor = -1;
+  let fitZoom = 1;
+  const physics = new Map<string, PhysicsState>();
+  let physicsAngles: Record<string, number> = {};
+  let last = performance.now();
+  let time = 0;
+  let blinkPhase: "wait" | "down" | "hold" | "up" = "wait";
+  let blinkT = 1.6;
+  let blinkAmt = 1;
+  let frames = 0;
+  let fpsTick = 0;
+  let uiTick = 0;
+  let drag: Drag | null = null;
+  let keyed = "";
+  let down = { sx: 0, sy: 0, moved: false };
+  let restore: { at: number; values: Record<string, number> } | null = null;
+  let raf = 0;
+  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  const resize = () => {
+    const rect = glCanvas.getBoundingClientRect();
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = Math.max(1, Math.round(rect.width * dpr));
+    const h = Math.max(1, Math.round(rect.height * dpr));
+    if (glCanvas.width !== w || glCanvas.height !== h) {
+      glCanvas.width = w;
+      glCanvas.height = h;
+      uiCanvas.width = w;
+      uiCanvas.height = h;
+    }
+    return { w, h };
+  };
+
+  const screenOf = (p: Vec2, w: number, h: number) => ({
+    x: (p.x - camera.x) * camera.zoom + w / 2,
+    y: (p.y - camera.y) * camera.zoom + h / 2,
+  });
+
+  const worldOf = (sx: number, sy: number, w: number, h: number): Vec2 => ({
+    x: (sx - w / 2) / camera.zoom + camera.x,
+    y: (sy - h / 2) / camera.zoom + camera.y,
+  });
+
+  const pointer = (event: PointerEvent) => {
+    const rect = uiCanvas.getBoundingClientRect();
+    const sx = (event.clientX - rect.left) * (uiCanvas.width / Math.max(1, rect.width));
+    const sy = (event.clientY - rect.top) * (uiCanvas.height / Math.max(1, rect.height));
+    return { sx, sy };
+  };
+
+  const fit = (model: Model, w: number, h: number) => {
+    camera.x = model.width / 2;
+    camera.y = model.height / 2 + model.height * 0.02;
+    camera.zoom = Math.min(w / model.width, h / model.height) * 0.86;
+    fitZoom = camera.zoom;
+    fittedFor = live.generation;
+    live.zoomPct = 100;
+  };
+
+  const highlighted = (model: Model, selectedId: string | null) => {
+    const set = new Set<string>();
+    if (!selectedId) return set;
+    const walk = (id: string) => {
+      for (const mesh of model.meshes) {
+        if (mesh.id === id || mesh.parentId === id) set.add(mesh.id);
+      }
+      for (const deformer of model.deformers) {
+        if (deformer.parentId === id) walk(deformer.id);
+      }
+    };
+    walk(selectedId);
+    return set;
+  };
+
+  const drawOverlay = (model: Model, frame: Frame, w: number, h: number) => {
+    if (!ctx) return;
+    ctx.clearRect(0, 0, w, h);
+    if (!live.selectedId || live.workspace === "animation") return;
+    if (live.editLevel < 2 && live.tool !== "rotate" && live.tool !== "warp" && live.tool !== "key") return;
+    const radius = 8 * (w / Math.max(1, glCanvas.getBoundingClientRect().width));
+    ctx.lineWidth = radius / 4;
+    const deformer = model.deformers.find((item) => item.id === live.selectedId);
+    if (deformer?.kind === "rotation") {
+      const pivot = frame.pivots.get(deformer.id);
+      const handle = frame.handles.get(deformer.id);
+      if (!pivot || !handle) return;
+      const a = screenOf(pivot, w, h);
+      const b = screenOf(handle, w, h);
+      ctx.strokeStyle = "#2f6ea8";
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(a.x, a.y, radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, radius * 0.8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+    if (deformer?.kind === "warp") {
+      const pts = frame.warpWorld.get(deformer.id) ?? [];
+      ctx.fillStyle = "#ffffff";
+      ctx.strokeStyle = "#2f6ea8";
+      const stride = deformer.cols + 1;
+      ctx.beginPath();
+      for (let j = 0; j <= deformer.rows; j++) {
+        for (let i = 0; i <= deformer.cols; i++) {
+          const p = pts[j * stride + i];
+          if (!p) continue;
+          const s = screenOf(p, w, h);
+          if (i === 0) ctx.moveTo(s.x, s.y);
+          else ctx.lineTo(s.x, s.y);
+        }
+      }
+      for (let i = 0; i <= deformer.cols; i++) {
+        for (let j = 0; j <= deformer.rows; j++) {
+          const p = pts[j * stride + i];
+          if (!p) continue;
+          const s = screenOf(p, w, h);
+          if (j === 0) ctx.moveTo(s.x, s.y);
+          else ctx.lineTo(s.x, s.y);
+        }
+      }
+      ctx.stroke();
+      for (const p of pts) {
+        const s = screenOf(p, w, h);
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, radius * 0.65, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
+  };
+
+  const pick = (model: Model, frame: Frame, world: Vec2, w: number): Drag | null => {
+    const radius = (18 * (w / Math.max(1, glCanvas.getBoundingClientRect().width))) / camera.zoom;
+    const selected = model.deformers.find((item) => item.id === live.selectedId);
+    const consider = selected ? [selected, ...model.deformers.filter((item) => item.id !== selected.id)] : model.deformers;
+    for (const deformer of consider) {
+      if (live.locked[deformer.id]) continue;
+      if (deformer.kind === "rotation") {
+        const pivot = frame.pivots.get(deformer.id);
+        const handle = frame.handles.get(deformer.id);
+        if (handle && Math.hypot(handle.x - world.x, handle.y - world.y) < radius) {
+          live.selectedId = deformer.id;
+          return { kind: "angle", id: deformer.id };
+        }
+        if (pivot && Math.hypot(pivot.x - world.x, pivot.y - world.y) < radius) {
+          live.selectedId = deformer.id;
+          return { kind: "move", id: deformer.id };
+        }
+      }
+    }
+    if (selected?.kind === "warp" && !live.locked[selected.id]) {
+      const pts = frame.warpWorld.get(selected.id) ?? [];
+      for (let i = 0; i < pts.length; i++) {
+        if (Math.hypot(pts[i].x - world.x, pts[i].y - world.y) < radius) {
+          return { kind: "warp", id: selected.id, index: i };
+        }
+      }
+    }
+    const meshId = hitMesh(frame, model, world);
+    if (meshId && !live.locked[meshId]) {
+      live.selectedId = meshId;
+      bump();
+      return null;
+    }
+    return null;
+  };
+
+  const applyDrag = (model: Model, frame: Frame, world: Vec2) => {
+    const active = drag;
+    if (!active || active.kind === "pan" || !live.armedParamId) return;
+    const value = live.values[live.armedParamId];
+    if (active.kind === "warp") {
+      const warp = model.deformers.find((item) => item.id === active.id);
+      if (!warp || warp.kind !== "warp") return;
+      const local = worldToParent(model, frame, warp.parentId, world);
+      const cage = (frame.warpLocal.get(warp.id) ?? warp.origin).map((p) => ({ ...p }));
+      if (!cage[active.index]) return;
+      cage[active.index] = local;
+      keyWarp(model, live.values, warp.id, live.armedParamId, value, cage);
+      live.status = `Keyed ${warp.name} on ${live.armedParamId} at ${value.toFixed(1)}`;
+      keyed = live.status;
+      return;
+    }
+    const deformer = model.deformers.find((item) => item.id === active.id);
+    if (!deformer || deformer.kind !== "rotation") return;
+    const pose = frame.poses.get(deformer.id) ?? { ...IDENTITY_ROT };
+    const phys = physicsAngles[deformer.id] ?? 0;
+    if (active.kind === "pivot") {
+      const local = worldToParent(model, frame, deformer.parentId, world);
+      deformer.pivot = { x: local.x - pose.x, y: local.y - pose.y };
+      live.status = "Pivot moved. It is the rotation center, not a key.";
+      return;
+    }
+    const local = worldToParent(model, frame, deformer.parentId, world);
+    const desired = { ...pose, angle: pose.angle - phys };
+    if (active.kind === "angle") {
+      const px = deformer.pivot.x + pose.x;
+      const py = deformer.pivot.y + pose.y;
+      desired.angle = (Math.atan2(local.y - py, local.x - px) * 180) / Math.PI - phys;
+    } else {
+      desired.x = local.x - deformer.pivot.x;
+      desired.y = local.y - deformer.pivot.y;
+      desired.angle = pose.angle - phys;
+    }
+    keyRotation(model, live.values, deformer.id, live.armedParamId, value, desired);
+    live.status = `Keyed ${deformer.name} on ${live.armedParamId} at ${value.toFixed(1)}`;
+    keyed = live.status;
+  };
+
+  const loop = (now: number) => {
+    const dt = Math.min(0.05, Math.max(0, (now - last) / 1000));
+    last = now;
+    time += dt;
+    const { w, h } = resize();
+    const model = liveModel();
+    if (model && fittedFor !== live.generation) fit(model, w, h);
+
+    if (model && live.workspace === "animation") drive(model, dt, now);
+    stepBlink(dt);
+
+    let frame: Frame | null = null;
+    if (model) {
+      const renderValues = renderCopy();
+      const extended = live.interp === "extended";
+      const preview = evaluate(model, renderValues, physicsAngles, extended);
+      if (live.physicsOn) {
+        physicsAngles = stepPhysics(model, preview.poses, physics, dt, time, reduced);
+      } else {
+        physicsAngles = {};
+      }
+      frame = evaluate(model, renderValues, live.physicsOn ? physicsAngles : {}, extended);
+      const showAll = live.showMesh || live.editLevel === 3 || live.tool === "mesh";
+      const wires = showAll || live.editLevel >= 2 ? highlighted(model, live.selectedId) : new Set<string>();
+      renderer.draw(model, frame, camera, w, h, showAll, wires);
+      drawOverlay(model, frame, w, h);
+      live.zoomPct = fitZoom > 0 ? Math.round((camera.zoom / fitZoom) * 1000) / 10 : 100;
+    }
+
+    frames++;
+    fpsTick += dt;
+    if (fpsTick > 0.4) {
+      live.fps = Math.round(frames / fpsTick);
+      frames = 0;
+      fpsTick = 0;
+    }
+    uiTick += dt;
+    if (uiTick > 0.09) {
+      uiTick = 0;
+      bump();
+    }
+    void frame;
+    raf = requestAnimationFrame(loop);
+  };
+
+  function drive(model: Model, dt: number, now: number) {
+    if (restore && now > restore.at) {
+      for (const [id, value] of Object.entries(restore.values)) {
+        if (!live.pinned[id]) live.values[id] = value;
+      }
+      restore = null;
+    }
+    const has = (id: string) => model.parameters.some((p) => p.id === id);
+    const set = (id: string, target: number, lambda: number) => {
+      if (!has(id) || live.pinned[id]) return;
+      const cur = live.values[id] ?? 0;
+      live.values[id] = cur + (target - cur) * (1 - Math.exp(-lambda * dt));
+    };
+    let nx = Math.sin(time * 0.55) * 0.28;
+    let ny = Math.sin(time * 0.36) * 0.16;
+    if (live.follow && live.pointer.inside) {
+      const head = model.deformers.find((item) => item.id === "head");
+      const pivot = head && head.kind === "rotation" ? head.pivot : { x: model.width / 2, y: model.height * 0.35 };
+      const screen = screenOf(pivot, glCanvas.width, glCanvas.height);
+      nx = clamp((live.pointer.sx - screen.x) / (glCanvas.width * 0.28), -1, 1);
+      ny = clamp((live.pointer.sy - screen.y) / (glCanvas.height * 0.28), -1, 1);
+    }
+    set("angleX", nx * 30, 8);
+    set("angleY", ny * 22, 8);
+    set("eyeX", nx, 14);
+    set("eyeY", ny, 14);
+    set("bodyX", nx * 0.55, 4);
+    if (!reduced) set("breath", Math.sin(time * 1.65) * 0.5 + 0.5, 3);
+  }
+
+  function renderCopy() {
+    const values = { ...live.values };
+    const blink = (id: string) => {
+      if (values[id] === undefined) return;
+      if (live.pinned[id] && values[id] < 0.4) return;
+      values[id] *= blinkAmt;
+    };
+    blink("eyeOpenL");
+    blink("eyeOpenR");
+    return values;
+  }
+
+  function stepBlink(dt: number) {
+    if (reduced) {
+      blinkAmt = 1;
+      return;
+    }
+    blinkT -= dt;
+    if (blinkPhase === "wait" && blinkT <= 0) {
+      blinkPhase = "down";
+      blinkT = 0.055;
+    } else if (blinkPhase === "down") {
+      blinkAmt = 1 - (1 - Math.max(0, blinkT) / 0.055) * 0.94;
+      if (blinkT <= 0) {
+        blinkPhase = "hold";
+        blinkT = 0.04;
+        blinkAmt = 0.06;
+      }
+    } else if (blinkPhase === "hold") {
+      blinkAmt = 0.06;
+      if (blinkT <= 0) {
+        blinkPhase = "up";
+        blinkT = 0.08;
+      }
+    } else if (blinkPhase === "up") {
+      blinkAmt = 0.06 + (1 - Math.max(0, blinkT) / 0.08) * 0.94;
+      if (blinkT <= 0) {
+        blinkPhase = "wait";
+        blinkT = 2.4 + Math.random() * 2.8;
+        blinkAmt = 1;
+      }
+    }
+  }
+
+  const onPointer = (event: PointerEvent) => {
+    const model = liveModel();
+    if (!model) return;
+    const { sx, sy } = pointer(event);
+    live.pointer.sx = sx;
+    live.pointer.sy = sy;
+    live.pointer.inside = true;
+    const world = worldOf(sx, sy, glCanvas.width, glCanvas.height);
+    const extended = live.interp === "extended";
+    const canKey = live.workspace !== "animation" && (live.tool === "key" || live.tool === "rotate" || live.tool === "warp");
+    if (event.type === "pointerdown") {
+      uiCanvas.setPointerCapture(event.pointerId);
+      down = { sx, sy, moved: false };
+      keyed = "";
+      const frame = evaluate(model, renderCopy(), physicsAngles, extended);
+      if (event.button === 1 || live.tool === "pan") {
+        drag = { kind: "pan", sx, sy, cx: camera.x, cy: camera.y };
+        return;
+      }
+      if (event.altKey && event.button === 0) {
+        const hit = pick(model, frame, world, glCanvas.width);
+        if (hit && (hit.kind === "move" || hit.kind === "angle")) {
+          drag = { kind: "pivot", id: hit.id };
+          return;
+        }
+        drag = { kind: "pan", sx, sy, cx: camera.x, cy: camera.y };
+        return;
+      }
+      if (event.button === 0) {
+        const hit = pick(model, frame, world, glCanvas.width);
+        drag = canKey && hit ? hit : { kind: "pan", sx, sy, cx: camera.x, cy: camera.y };
+        bump();
+      }
+    } else if (event.type === "pointermove") {
+      if (Math.hypot(sx - down.sx, sy - down.sy) > 5) down.moved = true;
+      if (!drag) return;
+      if (drag.kind === "pan") {
+        camera.x = drag.cx - (sx - drag.sx) / camera.zoom;
+        camera.y = drag.cy - (sy - drag.sy) / camera.zoom;
+        return;
+      }
+      const frame = evaluate(model, renderCopy(), physicsAngles, extended);
+      applyDrag(model, frame, world);
+    } else if (event.type === "pointerup") {
+      if (live.workspace === "animation" && !down.moved && event.button === 0) smile();
+      if (keyed) pushLog(keyed);
+      keyed = "";
+      drag = null;
+    }
+  };
+
+  function smile() {
+    const saved: Record<string, number> = {};
+    const next: Record<string, number> = { mouthForm: 1, mouthOpen: 0.16, browY: -0.45 };
+    for (const [id, value] of Object.entries(next)) {
+      if (live.values[id] === undefined || live.pinned[id]) continue;
+      saved[id] = live.values[id];
+      live.values[id] = value;
+    }
+    if (Object.keys(saved).length) restore = { at: performance.now() + 1000, values: saved };
+  }
+
+  const onWheel = (event: WheelEvent) => {
+    event.preventDefault();
+    const { sx, sy } = pointer(event as unknown as PointerEvent);
+    const before = worldOf(sx, sy, glCanvas.width, glCanvas.height);
+    const factor = event.deltaY > 0 ? 0.92 : 1.09;
+    camera.zoom = clamp(camera.zoom * factor, 0.08, 12);
+    camera.x = before.x - (sx - glCanvas.width / 2) / camera.zoom;
+    camera.y = before.y - (sy - glCanvas.height / 2) / camera.zoom;
+  };
+
+  uiCanvas.addEventListener("pointerdown", onPointer);
+  uiCanvas.addEventListener("pointermove", onPointer);
+  uiCanvas.addEventListener("pointerup", onPointer);
+  uiCanvas.addEventListener("pointerleave", () => {
+    live.pointer.inside = false;
+  });
+  uiCanvas.addEventListener("wheel", onWheel, { passive: false });
+  const onResize = () => resize();
+  window.addEventListener("resize", onResize);
+  raf = requestAnimationFrame(loop);
+
+  return {
+    zoom(dir: number) {
+      camera.zoom = clamp(camera.zoom * (dir > 0 ? 1.12 : 0.88), 0.05, 16);
+    },
+    setZoomRatio(ratio: number) {
+      camera.zoom = clamp((fitZoom || 1) * ratio, 0.05, 16);
+    },
+    actual() {
+      camera.zoom = Math.min(window.devicePixelRatio || 1, 2);
+    },
+    fit() {
+      fittedFor = -1;
+    },
+    stop() {
+      cancelAnimationFrame(raf);
+      uiCanvas.removeEventListener("pointerdown", onPointer);
+      uiCanvas.removeEventListener("pointermove", onPointer);
+      uiCanvas.removeEventListener("pointerup", onPointer);
+      uiCanvas.removeEventListener("wheel", onWheel);
+      window.removeEventListener("resize", onResize);
+      renderer.destroy();
+    },
+  };
+}
+
+function liveModel(): Model | null {
+  return useStudio.getState().model;
+}
+
+function clamp(v: number, min: number, max: number) {
+  return Math.max(min, Math.min(max, v));
+}

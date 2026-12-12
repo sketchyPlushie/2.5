@@ -1,0 +1,75 @@
+@import "tailwindcss";
+
+@theme {
+  --color-bg: #e8e8e8;
+  --color-chrome: #f3f3f3;
+  --color-panel: #f7f7f7;
+  --color-field: #ffffff;
+  --color-canvas: #e4e4e4;
+  --color-line: #c8c8c8;
+  --color-fg: #2a2a2a;
+  --color-muted: #6a6a6a;
+  --color-accent: #2f6ea8;
+  --color-accent-soft: #e4eef8;
+  --color-select: #dcdcdc;
+  --font-sans: "Source Sans 3", "Segoe UI", ui-sans-serif, system-ui, sans-serif;
+  --radius: 2px;
+}
+
+@layer base {
+  html,
+  body {
+    height: 100%;
+    background: var(--color-bg);
+    color: var(--color-fg);
+    font-family: var(--font-sans);
+  }
+
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+
+  input[type="range"] {
+    appearance: none;
+    height: 0.2rem;
+    width: 100%;
+    border-radius: 999px;
+    background: var(--color-line);
+    outline: none;
+  }
+
+  input[type="range"]::-webkit-slider-thumb {
+    appearance: none;
+    height: 0.72rem;
+    width: 0.72rem;
+    border-radius: 999px;
+    background: var(--color-fg);
+    border: 0;
+  }
+
+  input[type="range"]::-moz-range-thumb {
+    height: 0.72rem;
+    width: 0.72rem;
+    border-radius: 999px;
+    background: var(--color-fg);
+    border: 0;
+  }
+}
+
+@layer components {
+  .stage-checker {
+    background-color: var(--color-canvas);
+    background-image:
+      linear-gradient(45deg, #d5d5d5 25%, transparent 25%),
+      linear-gradient(-45deg, #d5d5d5 25%, transparent 25%),
+      linear-gradient(45deg, transparent 75%, #d5d5d5 75%),
+      linear-gradient(-45deg, transparent 75%, #d5d5d5 75%);
+    background-size: 16px 16px;
+    background-position:
+      0 0,
+      0 8px,
+      8px -8px,
+      -8px 0;
+  }
+}

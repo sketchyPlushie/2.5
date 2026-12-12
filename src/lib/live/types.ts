@@ -1,0 +1,126 @@
+export type Vec2 = { x: number; y: number };
+
+export type RotationPose = {
+  x: number;
+  y: number;
+  angle: number;
+  scaleX: number;
+  scaleY: number;
+};
+
+export const IDENTITY_ROT: RotationPose = {
+  x: 0,
+  y: 0,
+  angle: 0,
+  scaleX: 1,
+  scaleY: 1,
+};
+
+export type RotationDeformer = {
+  id: string;
+  kind: "rotation";
+  name: string;
+  parentId: string | null;
+  pivot: Vec2;
+  z: number;
+};
+
+export type WarpDeformer = {
+  id: string;
+  kind: "warp";
+  name: string;
+  parentId: string | null;
+  cols: number;
+  rows: number;
+  origin: Vec2[];
+  rect: { x: number; y: number; w: number; h: number };
+  z: number;
+};
+
+export type Deformer = RotationDeformer | WarpDeformer;
+
+export type ArtMesh = {
+  id: string;
+  name: string;
+  parentId: string | null;
+  cols: number;
+  rows: number;
+  origin: Vec2[];
+  uvs: Vec2[];
+  indices: number[];
+  imageId: string;
+  opacity: number;
+  visible: boolean;
+  /** Sequential paint order. Higher draws later (in front). No depth buffer. */
+  z: number;
+  blend?: "normal" | "add" | "mul";
+};
+
+export type Parameter = {
+  id: string;
+  name: string;
+  group: string;
+  min: number;
+  max: number;
+  defaultValue: number;
+};
+
+export type RotTrack = {
+  paramId: string;
+  values: number[];
+  poses: RotationPose[];
+};
+
+export type PointTrack = {
+  paramId: string;
+  values: number[];
+  poses: Vec2[][];
+};
+
+export type PhysicsRig = {
+  id: string;
+  name: string;
+  targetId: string;
+  inputId: string;
+  stiffness: number;
+  damping: number;
+  inertia: number;
+  wind: number;
+  limit: number;
+  phase: number;
+};
+
+export type Model = {
+  name: string;
+  width: number;
+  height: number;
+  images: Record<string, HTMLCanvasElement>;
+  deformers: Deformer[];
+  meshes: ArtMesh[];
+  parameters: Parameter[];
+  rotTracks: Record<string, RotTrack[]>;
+  warpTracks: Record<string, PointTrack[]>;
+  meshTracks: Record<string, PointTrack[]>;
+  physics: PhysicsRig[];
+};
+
+export type PhysicsState = {
+  angle: number;
+  vel: number;
+  prevInput: number;
+  ready: boolean;
+};
+
+export function clonePose(pose: RotationPose): RotationPose {
+  return {
+    x: pose.x,
+    y: pose.y,
+    angle: pose.angle,
+    scaleX: pose.scaleX,
+    scaleY: pose.scaleY,
+  };
+}
+
+export function clonePoints(points: Vec2[]): Vec2[] {
+  return points.map((p) => ({ x: p.x, y: p.y }));
+}

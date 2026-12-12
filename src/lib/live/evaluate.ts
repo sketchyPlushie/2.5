@@ -1,0 +1,247 @@
+import { applyRot, applyWarp, inverseRot, inverseWarp, lerpPointsExtended, lerpPose, sampleTrack } from "./math";
+import {
+  clonePoints,
+  IDENTITY_ROT,
+  type Deformer,
+  type Model,
+  type PhysicsState,
+  type RotationPose,
+  type Vec2,
+  type WarpDeformer,
+} from "./types";
+
+export type Frame = {
+  verts: Map<string, Vec2[]>;
+  warpLocal: Map<string, Vec2[]>;
+  warpWorld: Map<string, Vec2[]>;
+  pivots: Map<string, Vec2>;
+  poses: Map<string, RotationPose>;
+  handles: Map<string, Vec2>;
+};
+
+function lerpPts(a: Vec2[], b: Vec2[], t: number): Vec2[] {
+  return a.map((p, i) => ({ x: p.x + (b[i].x - p.x) * t, y: p.y + (b[i].y - p.y) * t }));
+}
+
+export function blendRotation(
+  model: Model,
+  values: Record<string, number>,
+  deformerId: string,
+  physicsAngle: number,
+  excludeParamId?: string,
+): RotationPose {
+  const pose: RotationPose = { ...IDENTITY_ROT };
+  const tracks = model.rotTracks[deformerId] ?? [];
+  for (const track of tracks) {
+    if (track.paramId === excludeParamId || track.values.length === 0) continue;
+    const param = model.parameters.find((p) => p.id === track.paramId);
+    if (!param) continue;
+    const value = values[track.paramId] ?? param.defaultValue;
+    const blended = sampleTrack(track.values, track.poses, value, lerpPose);
+    const base = sampleTrack(track.values, track.poses, param.defaultValue, lerpPose);
+    pose.x += blended.x - base.x;
+    pose.y += blended.y - base.y;
+    pose.angle += blended.angle - base.angle;
+    pose.scaleX *= Math.abs(base.scaleX) < 1e-6 ? 1 : blended.scaleX / base.scaleX;
+    pose.scaleY *= Math.abs(base.scaleY) < 1e-6 ? 1 : blended.scaleY / base.scaleY;
+  }
+  pose.angle += physicsAngle;
+  return pose;
+}
+
+export function blendWarp(
+  model: Model,
+  values: Record<string, number>,
+  warp: WarpDeformer,
+  excludeParamId?: string,
+  extended = false,
+): Vec2[] {
+  const pts = clonePoints(warp.origin);
+  const mix = extended ? lerpPointsExtended : lerpPts;
+  const tracks = model.warpTracks[warp.id] ?? [];
+  for (const track of tracks) {
+    if (track.paramId === excludeParamId || track.values.length === 0) continue;
+    const param = model.parameters.find((p) => p.id === track.paramId);
+    if (!param) continue;
+    const value = values[track.paramId] ?? param.defaultValue;
+    const blended = sampleTrack(track.values, track.poses, value, mix);
+    const base = sampleTrack(track.values, track.poses, param.defaultValue, mix);
+    for (let i = 0; i < pts.length; i++) {
+      const b = blended[i];
+      const o = base[i];
+      if (!b || !o) continue;
+      pts[i].x += b.x - o.x;
+      pts[i].y += b.y - o.y;
+    }
+  }
+  return pts;
+}
+
+function deformerMap(model: Model): Map<string, Deformer> {
+  return new Map(model.deformers.map((d) => [d.id, d]));
+}
+
+export function worldAngle(model: Model, poses: Map<string, RotationPose>, id: string): number {
+  const map = deformerMap(model);
+  let angle = 0;
+  let cur: string | null = id;
+  let guard = 0;
+  while (cur && guard++ < 32) {
+    const d = map.get(cur);
+    if (!d) break;
+    if (d.kind === "rotation") angle += poses.get(d.id)?.angle ?? 0;
+    cur = d.parentId;
+  }
+  return angle;
+}
+
+function ancestors(map: Map<string, Deformer>, parentId: string | null): Deformer[] {
+  const list: Deformer[] = [];
+  let cur = parentId;
+  let guard = 0;
+  while (cur && guard++ < 32) {
+    const d = map.get(cur);
+    if (!d) break;
+    list.push(d);
+    cur = d.parentId;
+  }
+  return list;
+}
+
+export function evaluate(
+  model: Model,
+  values: Record<string, number>,
+  physicsAngles: Record<string, number>,
+  extended = false,
+): Frame {
+  const map = deformerMap(model);
+  const poses = new Map<string, RotationPose>();
+  const warpLocal = new Map<string, Vec2[]>();
+  const mix = extended ? lerpPointsExtended : lerpPts;
+
+  for (const d of model.deformers) {
+    if (d.kind === "rotation") {
+      poses.set(d.id, blendRotation(model, values, d.id, physicsAngles[d.id] ?? 0));
+    } else {
+      warpLocal.set(d.id, blendWarp(model, values, d, undefined, extended));
+    }
+  }
+
+  const transform = (points: Vec2[], parentId: string | null): Vec2[] => {
+    let pts = points;
+    const chain = ancestors(map, parentId);
+    for (const d of chain) {
+      if (d.kind === "rotation") {
+        const pose = poses.get(d.id) ?? IDENTITY_ROT;
+        pts = pts.map((p) => applyRot(p, pose, d.pivot));
+      } else {
+        const cage = warpLocal.get(d.id) ?? d.origin;
+        pts = pts.map((p) => applyWarp(p, d, cage));
+      }
+    }
+    return pts;
+  };
+
+  const verts = new Map<string, Vec2[]>();
+  for (const mesh of model.meshes) {
+    let local = clonePoints(mesh.origin);
+    const tracks = model.meshTracks[mesh.id] ?? [];
+    for (const track of tracks) {
+      if (track.values.length === 0) continue;
+      const param = model.parameters.find((p) => p.id === track.paramId);
+      if (!param) continue;
+      const value = values[track.paramId] ?? param.defaultValue;
+      const blended = sampleTrack(track.values, track.poses, value, mix);
+      const base = sampleTrack(track.values, track.poses, param.defaultValue, mix);
+      for (let i = 0; i < local.length; i++) {
+        const b = blended[i];
+        const o = base[i];
+        if (!b || !o) continue;
+        local[i].x += b.x - o.x;
+        local[i].y += b.y - o.y;
+      }
+    }
+    verts.set(mesh.id, transform(local, mesh.parentId));
+  }
+
+  const warpWorld = new Map<string, Vec2[]>();
+  const pivots = new Map<string, Vec2>();
+  const handles = new Map<string, Vec2>();
+  for (const d of model.deformers) {
+    if (d.kind === "warp") {
+      warpWorld.set(d.id, transform(warpLocal.get(d.id) ?? d.origin, d.parentId));
+    } else {
+      const pose = poses.get(d.id) ?? IDENTITY_ROT;
+      const pivotLocal = applyRot(d.pivot, pose, d.pivot);
+      const [pivotWorld] = transform([pivotLocal], d.parentId);
+      pivots.set(d.id, pivotWorld);
+      const handleLocal = applyRot({ x: d.pivot.x + 64, y: d.pivot.y }, pose, d.pivot);
+      const [handleWorld] = transform([handleLocal], d.parentId);
+      handles.set(d.id, handleWorld);
+    }
+  }
+
+  return { verts, warpLocal, warpWorld, pivots, poses, handles };
+}
+
+export function worldToParent(
+  model: Model,
+  frame: Frame,
+  parentId: string | null,
+  world: Vec2,
+): Vec2 {
+  const map = deformerMap(model);
+  const chain = ancestors(map, parentId).reverse();
+  let p = { ...world };
+  for (const d of chain) {
+    if (d.kind === "rotation") {
+      p = inverseRot(p, frame.poses.get(d.id) ?? IDENTITY_ROT, d.pivot);
+    } else {
+      p = inverseWarp(p, d, frame.warpLocal.get(d.id) ?? d.origin);
+    }
+  }
+  return p;
+}
+
+export function stepPhysics(
+  model: Model,
+  poses: Map<string, RotationPose>,
+  states: Map<string, PhysicsState>,
+  dt: number,
+  time: number,
+  reduced: boolean,
+) {
+  const angles: Record<string, number> = {};
+  for (const rig of model.physics) {
+    let state = states.get(rig.id);
+    if (!state) {
+      state = { angle: 0, vel: 0, prevInput: 0, ready: false };
+      states.set(rig.id, state);
+    }
+    const input = worldAngle(model, poses, rig.inputId);
+    if (!state.ready) {
+      state.prevInput = input;
+      state.ready = true;
+    }
+    const angVel = dt > 0 ? (input - state.prevInput) / dt : 0;
+    state.prevInput = input;
+    const inertia = reduced ? rig.inertia * 0.15 : rig.inertia;
+    const wind = reduced ? rig.wind * 0.15 : rig.wind;
+    const acc =
+      -rig.stiffness * state.angle -
+      rig.damping * state.vel -
+      inertia * angVel +
+      wind * Math.sin(time * 1.7 + rig.phase);
+    state.vel += acc * dt;
+    state.angle += state.vel * dt;
+    if (state.angle > rig.limit) {
+      state.angle = rig.limit;
+      state.vel *= 0.4;
+    } else if (state.angle < -rig.limit) {
+      state.angle = -rig.limit;
+      state.vel *= 0.4;
+    }
+    angles[rig.targetId] = (angles[rig.targetId] ?? 0) + state.angle;
+  }
+  return angles;
+}
