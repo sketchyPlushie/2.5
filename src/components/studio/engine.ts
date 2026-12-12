@@ -17,6 +17,7 @@ type Drag =
 export const stage = {
   canvas: null as HTMLCanvasElement | null,
   focus: () => {},
+  fit: () => {},
 };
 
 export function startEngine(glCanvas: HTMLCanvasElement, uiCanvas: HTMLCanvasElement) {
@@ -880,6 +881,7 @@ export function startEngine(glCanvas: HTMLCanvasElement, uiCanvas: HTMLCanvasEle
   };
   stage.canvas = glCanvas;
   stage.focus = () => api.focus();
+  stage.fit = () => api.fit();
   return api;
 }
 

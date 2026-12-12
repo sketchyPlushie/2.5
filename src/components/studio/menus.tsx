@@ -778,6 +778,17 @@ export function MenuBar({
             {menu.label}
           </button>
         ))}
+        <button
+          type="button"
+          className="h-10 shrink-0 px-3 text-base hover:bg-select"
+          onClick={() => {
+            setOpen(null);
+            setDialog(null);
+            resetDefaults(setTheme);
+          }}
+        >
+          Reset
+        </button>
       </div>
       {open && box ? (
         <div data-menu className="fixed z-50 max-h-[70vh] overflow-visible" style={{ left: box.left, top: box.top }}>
@@ -891,6 +902,70 @@ function MenuList({ items, onClose }: { items: Item[]; onClose: () => void }) {
       )}
     </div>
   );
+}
+
+function resetDefaults(setTheme: (theme: "light" | "dark") => void) {
+  applyLook(presetById("light").appearance, setTheme);
+  live.mode = "view";
+  live.workspace = "modeling";
+  live.tool = "select";
+  live.editLevel = 2;
+  live.interp = "linear";
+  live.follow = false;
+  live.physicsOn = true;
+  live.showMesh = false;
+  live.showChecker = false;
+  live.selectedId = null;
+  live.armedParamId = null;
+  live.selection = [];
+  live.zoomPct = 100;
+  live.hidePalettes = false;
+  live.panels = {
+    part: true,
+    project: true,
+    deformer: true,
+    inspector: true,
+    tool: true,
+    log: true,
+    parameter: true,
+    timeline: false,
+    scene: false,
+    template: false,
+  };
+  live.showGrid = false;
+  live.showVertexNumbers = false;
+  live.showOutside = false;
+  live.highlightChildren = true;
+  live.highlightOverlap = true;
+  live.showChildResize = true;
+  live.showNameAtCursor = false;
+  live.hideSelected = false;
+  live.showBounds = false;
+  live.showGuide = true;
+  live.trackTrajectory = false;
+  live.displayQuality = 1;
+  live.dock = "parts";
+  live.leftTab = "part";
+  live.bottomTab = "deformer";
+  live.time = 0;
+  live.playing = false;
+  live.showGraph = false;
+  live.lockDefault = false;
+  live.mirror = false;
+  live.soloId = null;
+  live.split = false;
+  live.onion = false;
+  live.frameStep = 1;
+  live.loopTrim = false;
+  live.motionLoop = true;
+  live.motionFade = 0.4;
+  live.repeat = 1;
+  live.exportScale = 1;
+  live.captureScale = 1;
+  stage.fit();
+  live.status = "Reset everything to the default colors, design, and layout. The open model was kept.";
+  pushLog("[INFO] Reset to default.");
+  bump();
 }
 
 function chooseTheme(next: "light" | "dark", setTheme: (theme: "light" | "dark") => void) {
