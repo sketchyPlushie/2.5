@@ -5,6 +5,7 @@ import { buildSample } from "@/lib/live/sample";
 import type { ArtMesh, Deformer, Model } from "@/lib/live/types";
 import { stage } from "./engine";
 import { AppearanceDialog } from "./appearance-dialog";
+import { androidUpdate } from "@/lib/live/android-update";
 import { windowsUpdate } from "@/lib/live/windows-update";
 import { applyAppearance, cloneAppearance, loadAppearance, presetById, saveAppearance, type Appearance } from "@/lib/live/appearance";
 import { exportFrames, recordWebm, buildVtuber, exportExpressions, exportMotion, exportRuntime, makeIdle, makeWave } from "./rig-tools";
@@ -309,6 +310,18 @@ export function setLevel(level: EditLevel) {
   bump();
 }
 
+function downloadAndroid() {
+  const link = document.createElement("a");
+  link.href = androidUpdate.href;
+  link.download = androidUpdate.file;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  live.status = `Downloading ${androidUpdate.name}. ${androidUpdate.notes}`;
+  pushLog(`[INFO] ${androidUpdate.name} download started.`);
+  bump();
+}
+
 function downloadWindows() {
   const link = document.createElement("a");
   link.href = windowsUpdate.href;
@@ -448,6 +461,7 @@ export function MenuBar({
         { label: "Save", shortcut: "Ctrl+S", run: () => save(false) },
         { label: "Save as…", shortcut: "Ctrl+Shift+S", run: () => save(true) },
         { label: windowsUpdate.name, run: downloadWindows },
+        { label: androidUpdate.name, run: downloadAndroid },
         {
           label: "Export Image/Video",
           children: [
@@ -713,6 +727,7 @@ export function MenuBar({
         { label: "Go to Live2D Web Page", run: () => setDialog("about") },
         { label: "Product Page", run: () => window.open(PROJECT, "_blank", "noopener") },
         { label: windowsUpdate.name, run: downloadWindows },
+        { label: androidUpdate.name, run: downloadAndroid },
         {
           label: "Sample Model",
           run: () => {
@@ -947,6 +962,7 @@ function resetDefaults(setTheme: (theme: "light" | "dark") => void) {
   live.displayQuality = 1;
   live.dock = "parts";
   live.leftTab = "part";
+  live.phoneDockOpen = true;
   live.bottomTab = "deformer";
   live.time = 0;
   live.playing = false;

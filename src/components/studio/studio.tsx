@@ -142,7 +142,7 @@ export function Studio() {
   };
 
   return (
-    <div data-rev={rev} className="flex h-dvh flex-col overflow-hidden bg-bg text-fg">
+    <div data-rev={rev} className="flex h-dvh flex-col overflow-hidden bg-bg pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] text-fg">
       <MenuBar onDialog={setDialog} />
       <ToolBar onFit={() => engine.current?.fit()} onImport={() => fileRef.current?.click()} />
       <div className="flex min-h-0 min-w-0 flex-1 flex-col lg:flex-row">
@@ -430,7 +430,7 @@ function CanvasStage({
 function MobileDock({ model, tree }: { model: Model | null; tree: TreeNode[] }) {
   const tab = live.dock;
   return (
-    <div className="flex h-80 shrink-0 flex-col border-t border-line bg-panel lg:hidden">
+    <div className={live.phoneDockOpen ? "flex h-[46dvh] max-h-[46dvh] min-h-0 shrink-0 flex-col border-t border-line bg-panel lg:hidden" : "flex shrink-0 flex-col border-t border-line bg-panel lg:hidden"}>
       <div className="flex shrink-0 overflow-x-auto border-b border-line">
         {(
           [
@@ -445,13 +445,28 @@ function MobileDock({ model, tree }: { model: Model | null; tree: TreeNode[] }) 
           <button
             key={id}
             type="button"
-            className={tab === id ? "min-h-12 border-b-2 border-accent px-3 text-base font-medium" : "min-h-12 px-3 text-base text-muted"}
-            onClick={() => focusDock(id)}
+            className={tab === id && live.phoneDockOpen ? "min-h-12 border-b-2 border-accent px-3 text-base font-medium" : "min-h-12 px-3 text-base text-muted"}
+            onClick={() => {
+              live.phoneDockOpen = true;
+              focusDock(id);
+            }}
           >
             {label}
           </button>
         ))}
+        <button
+          type="button"
+          className="ml-auto min-h-12 shrink-0 px-3 text-base text-muted"
+          onClick={() => {
+            live.phoneDockOpen = !live.phoneDockOpen;
+            live.status = live.phoneDockOpen ? "Panels open." : "Panels hidden. The canvas uses the screen.";
+            bump();
+          }}
+        >
+          {live.phoneDockOpen ? "Canvas" : "Panels"}
+        </button>
       </div>
+      {live.phoneDockOpen ? (
       <div className="min-h-0 flex-1 overflow-auto bg-field">
         {tab === "parts" ? <PartList model={model} tree={tree} /> : null}
         {tab === "deform" ? <DeformerList model={model} tree={tree} /> : null}
@@ -465,6 +480,7 @@ function MobileDock({ model, tree }: { model: Model | null; tree: TreeNode[] }) 
         {tab === "log" ? <LogPanel /> : null}
         {tab === "guide" ? <GuidePanel /> : null}
       </div>
+      ) : null}
     </div>
   );
 }

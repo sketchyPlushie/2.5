@@ -59,6 +59,8 @@ export const live = {
   dock: "parts" as "parts" | "deform" | "params" | "inspect" | "log" | "guide",
   leftTab: "part" as "part" | "project" | "guide",
   bottomTab: "deformer" as "deformer" | "log",
+  /** Phone and DeX-narrow layout. False leaves only a Panels bar so the canvas can fill the screen. */
+  phoneDockOpen: true,
   time: 0,
   duration: 5,
   playing: false,

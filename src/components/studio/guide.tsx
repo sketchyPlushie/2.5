@@ -110,6 +110,15 @@ const SECTIONS: { title: string; body: string[] }[] = [
     ],
   },
   {
+    title: "Samsung and other Android phones",
+    body: [
+      "File or Help → Samsung Update 1 downloads an install file for a Samsung phone, tablet, foldable, or DeX desktop. Open the file from the notification or from My Files. If Galaxy says the install is blocked, go to Settings, find Install unknown apps, allow the app you used to open the file, and open it again. The file is not from the Galaxy Store and it is not code-signed.",
+      "The phone layout puts the canvas on top and the panels on the bottom. Canvas hides those panels so you can draw with a finger or an S Pen. Panels brings them back. Part, Deformer, Parameter, Inspector, Log, and Guide are the bottom tabs. A wide window, a tablet in landscape, or Samsung DeX uses the same side columns as the desktop editor.",
+      "The screen stays inside the rounded corners and the gesture bar. Dropping a file still works: File → Open, or the import control, reads a PSD, images, or a Forma project from the phone. Pinch-zoom of the page is turned off so a tap does not jump the whole editor. Zoom the model with the slider under the canvas.",
+      "A foldable can be closed to the phone layout and opened flat to the wide layout. DeX is just a large window of the same app. Nothing in the rig changes between them.",
+    ],
+  },
+  {
     title: "A practical order of work",
     body: [
       "Import the PSD with separate layers. Load it and turn on mesh wires once so you trust the triangles. Add the body, torso, neck, and head deformers, large to small, or run VTuber rig once. Key the head on Angle X and Angle Y, including the corners. Key the eyes, brows, and mouth on their own sliders. Parent hair and cloth and add pendulums. Key draw order anywhere two parts must swap. Then leave Modeling.",

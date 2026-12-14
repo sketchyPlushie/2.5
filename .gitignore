@@ -11,6 +11,14 @@ screenshots
 dist
 .output
 *.log
+desktop/www
+android/.gradle
+android/build
+android/app/build
+android/local.properties
+android/app/src/main/assets/public
+android/capacitor-cordova-android-plugins/build
+
 .env
 .env.*
 .node_modules.lock

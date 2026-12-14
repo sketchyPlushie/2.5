@@ -46,6 +46,8 @@
     background-size: calc(var(--checker-size, 16px) * 4);
     color: var(--color-fg);
     font-family: var(--font-sans);
+    overscroll-behavior: none;
+    touch-action: manipulation;
   }
 
   button,
