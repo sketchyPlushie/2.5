@@ -709,7 +709,7 @@ export function MenuBar({
       id: "help",
       label: "Help",
       items: [
-        { label: "User Manual", run: () => onDialog("help") },
+        { label: "User Manual", run: openGuide },
         { label: "Go to Live2D Web Page", run: () => setDialog("about") },
         { label: "Product Page", run: () => window.open(PROJECT, "_blank", "noopener") },
         { label: windowsUpdate.name, run: downloadWindows },
@@ -966,6 +966,15 @@ function resetDefaults(setTheme: (theme: "light" | "dark") => void) {
   stage.fit();
   live.status = "Reset everything to the default colors, design, and layout. The open model was kept.";
   pushLog("[INFO] Reset to default.");
+  bump();
+}
+
+function openGuide() {
+  live.hidePalettes = false;
+  live.leftTab = "guide";
+  live.dock = "guide";
+  live.status = "Guide is the small tab on the left. Scroll it for the full written steps.";
+  pushLog("[INFO] Opened the guide.");
   bump();
 }
 

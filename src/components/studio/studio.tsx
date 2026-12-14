@@ -36,6 +36,7 @@ import type { ArtMesh, Deformer, Model, Parameter } from "@/lib/live/types";
 import { startEngine, stage } from "./engine";
 import { bindMenus, closeDocument, deleteSelection, MenuBar, setLevel, setWorkspace } from "./menus";
 import { RigTools } from "./rig-tools";
+import { GuidePanel } from "./guide";
 import {
   bump,
   live,
@@ -257,6 +258,7 @@ function LeftDock({ model, tree }: { model: Model | null; tree: TreeNode[] }) {
   const top = [
     live.panels.part ? { id: "part" as const, label: "Part" } : null,
     live.panels.project ? { id: "project" as const, label: "Project" } : null,
+    { id: "guide" as const, label: "Guide" },
   ].filter((item) => item !== null);
   const low = [
     live.panels.deformer ? { id: "deformer" as const, label: "Deformer" } : null,
@@ -277,7 +279,7 @@ function LeftDock({ model, tree }: { model: Model | null; tree: TreeNode[] }) {
             }}
             options={top}
           />
-          {topTab === "part" ? <PartList model={model} tree={tree} /> : <ProjectPanel model={model} />}
+          {topTab === "part" ? <PartList model={model} tree={tree} /> : topTab === "project" ? <ProjectPanel model={model} /> : <GuidePanel />}
         </div>
       ) : null}
       {lowTab ? (
@@ -437,6 +439,7 @@ function MobileDock({ model, tree }: { model: Model | null; tree: TreeNode[] }) 
             ["params", "Parameter"],
             ["inspect", "Inspector"],
             ["log", "Log"],
+            ["guide", "Guide"],
           ] as const
         ).map(([id, label]) => (
           <button
@@ -460,6 +463,7 @@ function MobileDock({ model, tree }: { model: Model | null; tree: TreeNode[] }) 
           </div>
         ) : null}
         {tab === "log" ? <LogPanel /> : null}
+        {tab === "guide" ? <GuidePanel /> : null}
       </div>
     </div>
   );
@@ -1501,7 +1505,7 @@ function setTool(tool: Tool) {
   bump();
 }
 
-function focusDock(dock: "parts" | "deform" | "params" | "inspect" | "log") {
+function focusDock(dock: "parts" | "deform" | "params" | "inspect" | "log" | "guide") {
   live.dock = dock;
   bump();
 }

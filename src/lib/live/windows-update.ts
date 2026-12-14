@@ -1,7 +1,7 @@
 /** The Windows build that matches this editor. Bump the name when the app changes. */
 export const windowsUpdate = {
-  name: "Update 1",
-  file: "Forma-Editor-Update-1.exe",
-  href: "/Forma-Editor-Update-1.exe",
-  notes: "Custom colors and designs, Reset, and the faster canvas.",
+  name: "Update 2",
+  file: "Forma-Editor-Update-2.exe",
+  href: "/Forma-Editor-Update-2.exe",
+  notes: "Adds the Guide tab: a long written manual for rigging, animation, and export.",
 };
