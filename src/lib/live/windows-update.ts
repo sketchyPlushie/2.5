@@ -1,7 +1,7 @@
 /** The Windows build that matches this editor. Bump the name when the app changes. */
 export const windowsUpdate = {
-  name: "Update 3",
-  file: "Forma-Editor-Update-3.exe",
-  href: "/Forma-Editor-Update-3.exe",
-  notes: "Adds the Samsung port download, safer phone edges, and a canvas button that hides the bottom panels.",
+  name: "2.7 for Windows",
+  file: "2.7-Windows.exe",
+  href: "https://github.com/sketchyPlushie/2.5/releases/download/v2.7/2.7-Windows.exe",
+  notes: "Windows build of 2.7. If Windows says the publisher is unknown, choose More info, then Run anyway. The file is not code-signed.",
 };
